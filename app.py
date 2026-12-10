@@ -442,7 +442,7 @@ try:
         idx_a, idx_b = (0, 2) if plane == "XZ (Фасад)" else ((0, 1) if plane == "XY (План)" else (1, 2))
         lbl_a, lbl_b = ("X, м", "Z, м") if plane == "XZ (Фасад)" else (("X, м", "Y, м") if plane == "XY (План)" else ("Y, м", "Z, м"))
 
-            fig2d, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 12))
+    fig2d, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 12))
     for ax, col_name, title_txt in [
         (ax1, "Усилие N, кН", "Эпюра продольных усилий N, кН"),
         (ax2, "Напряжение σ, МПа", "Эпюра нормальных напряжений σ, МПа")
