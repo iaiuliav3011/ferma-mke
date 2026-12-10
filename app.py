@@ -480,18 +480,21 @@ try:
     max_d = max(1e-6, max(nodes_res[col_da].abs().max(), nodes_res[col_db].abs().max()))
     scale_d = 0.8 / (max_d / 1000.0)  # автоматический масштаб для наглядности прогиба
 
+    coord_cols = ["X, м", "Y, м", "Z, м"]
+    col_ca, col_cb = coord_cols[idx_a], coord_cols[idx_b]
+
     for _, row in elems_res.iterrows():
         n1_r = nodes_res[nodes_res["Узел"] == row["Узел 1"]].iloc[0]
         n2_r = nodes_res[nodes_res["Узел"] == row["Узел 2"]].iloc[0]
-        x1, y1 = n1_r[idx_a + 1], n1_r[idx_b + 1]
-        x2, y2 = n2_r[idx_a + 1], n2_r[idx_b + 1]
+        x1, y1 = n1_r[col_ca], n1_r[col_cb]
+        x2, y2 = n2_r[col_ca], n2_r[col_cb]
         ax3.plot([x1, x2], [y1, y2], color="gray", linestyle="--", lw=1.0, alpha=0.6)
         dx1, dy1 = (n1_r[col_da] / 1000.0) * scale_d, (n1_r[col_db] / 1000.0) * scale_d
         dx2, dy2 = (n2_r[col_da] / 1000.0) * scale_d, (n2_r[col_db] / 1000.0) * scale_d
         ax3.plot([x1 + dx1, x2 + dx2], [y1 + dy1, y2 + dy2], color="darkorange", lw=2.2)
 
     for _, nrow in nodes_res.iterrows():
-        nx0, ny0 = nrow[idx_a + 1], nrow[idx_b + 1]
+        nx0, ny0 = nrow[col_ca], nrow[col_cb]
         ddx, ddy = (nrow[col_da] / 1000.0) * scale_d, (nrow[col_db] / 1000.0) * scale_d
         ax3.plot(nx0 + ddx, ny0 + ddy, "o", color="darkorange", markersize=4)
         val_disp = nrow[col_db] if abs(nrow[col_db]) >= abs(nrow[col_da]) else nrow[col_da]
