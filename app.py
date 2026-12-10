@@ -475,7 +475,7 @@ try:
         ax.axis("equal")
 
     # 3-й график: Эпюра прогибов / перемещений в выбранной плоскости (в мм)
-    disp_cols = ["ux, мм", "uy, мм", "uz, мм"]
+    disp_cols = [c for c in nodes_res.columns if "мм" in str(c)][:3]
     col_da, col_db = disp_cols[idx_a], disp_cols[idx_b]
     max_d = max(1e-6, max(nodes_res[col_da].abs().max(), nodes_res[col_db].abs().max()))
     scale_d = 0.8 / (max_d / 1000.0)  # автоматический масштаб для наглядности прогиба
