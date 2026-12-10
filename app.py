@@ -1,0 +1,456 @@
+import io
+import math
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.graph_objects as go
+import matplotlib.pyplot as plt
+from sortament_db import get_full_sortament
+
+st.set_page_config(page_title="3D/2D Расчёт фермы МКЭ + СП 16.13330", layout="wide")
+st.title("Расчёт фермы МКЭ с проверками по 1 и 2 ГПС (СП 16.13330 / СП 20.13330)")
+
+@st.cache_data
+def load_sortament():
+    return get_full_sortament()
+
+SORTAMENT = load_sortament()
+
+STEEL_GRADES = {
+    "С245 (Ry = 240 МПа)": {"Ry": 240.0, "E": 206000.0},
+    "С255 (Ry = 245 МПа)": {"Ry": 245.0, "E": 206000.0},
+    "С345 (Ry = 320 МПа)": {"Ry": 320.0, "E": 206000.0},
+    "С355 (Ry = 345 МПа)": {"Ry": 345.0, "E": 206000.0},
+    "С390 (Ry = 380 МПа)": {"Ry": 380.0, "E": 206000.0},
+}
+
+def get_preset_data(preset_name):
+    if preset_name == "Плоская трапецеидальная ферма (Молодечно, L=12 м)":
+        nodes = pd.DataFrame([
+            {"Узел": 0, "X, м": 0.0,  "Y, м": 0.0, "Z, м": 0.0, "Опора X": True,  "Опора Y": True, "Опора Z": True},
+            {"Узел": 1, "X, м": 3.0,  "Y, м": 0.0, "Z, м": 0.0, "Опора X": False, "Опора Y": True, "Опора Z": False},
+            {"Узел": 2, "X, м": 6.0,  "Y, м": 0.0, "Z, м": 0.0, "Опора X": False, "Опора Y": True, "Опора Z": False},
+            {"Узел": 3, "X, м": 9.0,  "Y, м": 0.0, "Z, м": 0.0, "Опора X": False, "Опора Y": True, "Опора Z": False},
+            {"Узел": 4, "X, м": 12.0, "Y, м": 0.0, "Z, м": 0.0, "Опора X": False, "Опора Y": True, "Опора Z": True},
+            {"Узел": 5, "X, м": 0.0,  "Y, м": 0.0, "Z, м": 1.2, "Опора X": False, "Опора Y": True, "Опора Z": False},
+            {"Узел": 6, "X, м": 3.0,  "Y, м": 0.0, "Z, м": 1.5, "Опора X": False, "Опора Y": True, "Опора Z": False},
+            {"Узел": 7, "X, м": 6.0,  "Y, м": 0.0, "Z, м": 1.8, "Опора X": False, "Опора Y": True, "Опора Z": False},
+            {"Узел": 8, "X, м": 9.0,  "Y, м": 0.0, "Z, м": 1.5, "Опора X": False, "Опора Y": True, "Опора Z": False},
+            {"Узел": 9, "X, м": 12.0, "Y, м": 0.0, "Z, м": 1.2, "Опора X": False, "Опора Y": True, "Опора Z": False},
+        ])
+        cat_sq = "Трубы квадратные (ГОСТ 30245)"
+        elements = pd.DataFrame([
+            {"Стержень": 1,  "Узел 1": 0, "Узел 2": 1, "Группа": "Нижний пояс",  "Категория": cat_sq, "Профиль": "100x100x4", "μ_ef": 1.0},
+            {"Стержень": 2,  "Узел 1": 1, "Узел 2": 2, "Группа": "Нижний пояс",  "Категория": cat_sq, "Профиль": "100x100x4", "μ_ef": 1.0},
+            {"Стержень": 3,  "Узел 1": 2, "Узел 2": 3, "Группа": "Нижний пояс",  "Категория": cat_sq, "Профиль": "100x100x4", "μ_ef": 1.0},
+            {"Стержень": 4,  "Узел 1": 3, "Узел 2": 4, "Группа": "Нижний пояс",  "Категория": cat_sq, "Профиль": "100x100x4", "μ_ef": 1.0},
+            {"Стержень": 5,  "Узел 1": 5, "Узел 2": 6, "Группа": "Верхний пояс", "Категория": cat_sq, "Профиль": "120x120x5", "μ_ef": 1.0},
+            {"Стержень": 6,  "Узел 1": 6, "Узел 2": 7, "Группа": "Верхний пояс", "Категория": cat_sq, "Профиль": "120x120x5", "μ_ef": 1.0},
+            {"Стержень": 7,  "Узел 1": 7, "Узел 2": 8, "Группа": "Верхний пояс", "Категория": cat_sq, "Профиль": "120x120x5", "μ_ef": 1.0},
+            {"Стержень": 8,  "Узел 1": 8, "Узел 2": 9, "Группа": "Верхний пояс", "Категория": cat_sq, "Профиль": "120x120x5", "μ_ef": 1.0},
+            {"Стержень": 9,  "Узел 1": 0, "Узел 2": 5, "Группа": "Опорная стойка","Категория": cat_sq, "Профиль": "100x100x4", "μ_ef": 0.8},
+            {"Стержень": 10, "Узел 1": 1, "Узел 2": 6, "Группа": "Стойка",       "Категория": cat_sq, "Профиль": "80x80x3",   "μ_ef": 0.8},
+            {"Стержень": 11, "Узел 1": 2, "Узел 2": 7, "Группа": "Стойка",       "Категория": cat_sq, "Профиль": "80x80x3",   "μ_ef": 0.8},
+            {"Стержень": 12, "Узел 1": 3, "Узел 2": 8, "Группа": "Стойка",       "Категория": cat_sq, "Профиль": "80x80x3",   "μ_ef": 0.8},
+            {"Стержень": 13, "Узел 1": 4, "Узел 2": 9, "Группа": "Опорная стойка","Категория": cat_sq, "Профиль": "100x100x4", "μ_ef": 0.8},
+            {"Стержень": 14, "Узел 1": 5, "Узел 2": 1, "Группа": "Раскос",       "Категория": cat_sq, "Профиль": "80x80x4",   "μ_ef": 0.8},
+            {"Стержень": 15, "Узел 1": 1, "Узел 2": 7, "Группа": "Раскос",       "Категория": cat_sq, "Профиль": "80x80x3",   "μ_ef": 0.8},
+            {"Стержень": 16, "Узел 1": 7, "Узел 2": 3, "Группа": "Раскос",       "Категория": cat_sq, "Профиль": "80x80x3",   "μ_ef": 0.8},
+            {"Стержень": 17, "Узел 1": 3, "Узел 2": 9, "Группа": "Раскос",       "Категория": cat_sq, "Профиль": "80x80x4",   "μ_ef": 0.8},
+        ])
+        loads = pd.DataFrame([
+            {"Узел": 5, "Fx, кН": 0.0, "Fy, кН": 0.0, "Fz, кН": -15.0},
+            {"Узел": 6, "Fx, кН": 0.0, "Fy, кН": 0.0, "Fz, кН": -30.0},
+            {"Узел": 7, "Fx, кН": 0.0, "Fy, кН": 0.0, "Fz, кН": -30.0},
+            {"Узел": 8, "Fx, кН": 0.0, "Fy, кН": 0.0, "Fz, кН": -30.0},
+            {"Узел": 9, "Fx, кН": 0.0, "Fy, кН": 0.0, "Fz, кН": -15.0},
+        ])
+        return nodes, elements, loads
+    else:
+        nodes = pd.DataFrame([
+            {"Узел": 0, "X, м": 0.0, "Y, м": 0.0, "Z, м": 0.0, "Опора X": True,  "Опора Y": True,  "Опора Z": True},
+            {"Узел": 1, "X, м": 3.0, "Y, м": 0.0, "Z, м": 0.0, "Опора X": True,  "Опора Y": True,  "Опора Z": True},
+            {"Узел": 2, "X, м": 3.0, "Y, м": 3.0, "Z, м": 0.0, "Опора X": True,  "Опора Y": True,  "Опора Z": True},
+            {"Узел": 3, "X, м": 0.0, "Y, м": 3.0, "Z, м": 0.0, "Опора X": True,  "Опора Y": True,  "Опора Z": True},
+            {"Узел": 4, "X, м": 0.5, "Y, м": 0.5, "Z, м": 4.0, "Опора X": False, "Опора Y": False, "Опора Z": False},
+            {"Узел": 5, "X, м": 2.5, "Y, м": 0.5, "Z, м": 4.0, "Опора X": False, "Опора Y": False, "Опора Z": False},
+            {"Узел": 6, "X, м": 2.5, "Y, м": 2.5, "Z, м": 4.0, "Опора X": False, "Опора Y": False, "Опора Z": False},
+            {"Узел": 7, "X, м": 0.5, "Y, м": 2.5, "Z, м": 4.0, "Опора X": False, "Опора Y": False, "Опора Z": False},
+        ])
+        cat_rd = "Трубы электросварные круглые (ГОСТ 10704)"
+        elements = pd.DataFrame([
+            {"Стержень": 1,  "Узел 1": 0, "Узел 2": 4, "Группа": "Пояс башни", "Категория": cat_rd, "Профиль": "108x4", "μ_ef": 1.0},
+            {"Стержень": 2,  "Узел 1": 1, "Узел 2": 5, "Группа": "Пояс башни", "Категория": cat_rd, "Профиль": "108x4", "μ_ef": 1.0},
+            {"Стержень": 3,  "Узел 1": 2, "Узел 2": 6, "Группа": "Пояс башни", "Категория": cat_rd, "Профиль": "108x4", "μ_ef": 1.0},
+            {"Стержень": 4,  "Узел 1": 3, "Узел 2": 7, "Группа": "Пояс башни", "Категория": cat_rd, "Профиль": "108x4", "μ_ef": 1.0},
+            {"Стержень": 5,  "Узел 1": 4, "Узел 2": 5, "Группа": "Распорка",   "Категория": cat_rd, "Профиль": "76x3",  "μ_ef": 1.0},
+            {"Стержень": 6,  "Узел 1": 5, "Узел 2": 6, "Группа": "Распорка",   "Категория": cat_rd, "Профиль": "76x3",  "μ_ef": 1.0},
+            {"Стержень": 7,  "Узел 1": 6, "Узел 2": 7, "Группа": "Распорка",   "Категория": cat_rd, "Профиль": "76x3",  "μ_ef": 1.0},
+            {"Стержень": 8,  "Узел 1": 7, "Узел 2": 4, "Группа": "Распорка",   "Категория": cat_rd, "Профиль": "76x3",  "μ_ef": 1.0},
+            {"Стержень": 9,  "Узел 1": 0, "Узел 2": 5, "Группа": "Раскос",     "Категория": cat_rd, "Профиль": "60x3",  "μ_ef": 0.9},
+            {"Стержень": 10, "Узел 1": 1, "Узел 2": 6, "Группа": "Раскос",     "Категория": cat_rd, "Профиль": "60x3",  "μ_ef": 0.9},
+            {"Стержень": 11, "Узел 1": 2, "Узел 2": 7, "Группа": "Раскос",     "Категория": cat_rd, "Профиль": "60x3",  "μ_ef": 0.9},
+            {"Стержень": 12, "Узел 1": 3, "Узел 2": 4, "Группа": "Раскос",     "Категория": cat_rd, "Профиль": "60x3",  "μ_ef": 0.9},
+            {"Стержень": 13, "Узел 1": 4, "Узел 2": 6, "Группа": "Связь",      "Категория": cat_rd, "Профиль": "60x3",  "μ_ef": 0.9},
+        ])
+        loads = pd.DataFrame([
+            {"Узел": 4, "Fx, кН": 15.0, "Fy, кН": 0.0, "Fz, кН": -30.0},
+            {"Узел": 5, "Fx, кН": 15.0, "Fy, кН": 0.0, "Fz, кН": -30.0},
+            {"Узел": 6, "Fx, кН": 0.0,  "Fy, кН": 0.0, "Fz, кН": -30.0},
+            {"Узел": 7, "Fx, кН": 0.0,  "Fy, кН": 0.0, "Fz, кН": -30.0},
+        ])
+        return nodes, elements, loads
+
+def get_section_properties(category, profile):
+    """Безопасный поиск характеристик сечения в таблице SORTAMENT."""
+    df = SORTAMENT
+    # Поддержка разных названий столбцов в sortament_db.py
+    cat_col = "Категория" if "Категория" in df.columns else df.columns[0]
+    prof_col = "Профиль" if "Профиль" in df.columns else df.columns[1]
+    sub = df[(df[cat_col] == category) & (df[prof_col] == profile)]
+    if sub.empty:
+        sub = df[df[prof_col] == profile]
+    if sub.empty:
+        return 10.0, 2.0, 7.85
+    row = sub.iloc[0]
+    A_cm2 = float(row.get("A, см2", row.get("A_cm2", 10.0)))
+    i_min_cm = float(row.get("i_min, см", row.get("i_min_cm", 2.0)))
+    mass = float(row.get("Масса, кг/м", row.get("mass_kg_m", A_cm2 * 0.785)))
+    return A_cm2, i_min_cm, mass
+
+def calc_phi_buckling(lam, Ry, E):
+    if lam <= 0.01:
+        return 1.0
+    lam_bar = lam * math.sqrt(Ry / E)
+    if lam_bar <= 0.4:
+        return 1.0
+    alpha, beta = 0.04, 0.09
+    delta = 9.87 * (1.0 - alpha + beta * lam_bar) + lam_bar**2
+    disc = delta**2 - 39.48 * (lam_bar**2)
+    phi = 0.5 * (delta - math.sqrt(max(0.0, disc))) / (lam_bar**2)
+    return min(1.0, max(0.01, phi))
+def run_fem_analysis(nodes_df, elements_df, loads_df, steel_grade, gamma_c, add_self_weight, span_m, defl_ratio):
+    Ry = STEEL_GRADES[steel_grade]["Ry"]
+    E = STEEL_GRADES[steel_grade]["E"]
+
+    node_ids = nodes_df["Узел"].astype(int).tolist()
+    idx_map = {nid: idx for idx, nid in enumerate(node_ids)}
+    n_nodes = len(node_ids)
+    n_dof = n_nodes * 3
+
+    K = np.zeros((n_dof, n_dof), dtype=float)
+    F = np.zeros(n_dof, dtype=float)
+
+    for _, r in loads_df.iterrows():
+        nid = int(r["Узел"])
+        if nid in idx_map:
+            i = idx_map[nid]
+            F[3*i + 0] += float(r["Fx, кН"]) * 1000.0
+            F[3*i + 1] += float(r["Fy, кН"]) * 1000.0
+            F[3*i + 2] += float(r["Fz, кН"]) * 1000.0
+
+    elem_list = []
+    for _, r in elements_df.iterrows():
+        eid = int(r["Стержень"])
+        n1, n2 = int(r["Узел 1"]), int(r["Узел 2"])
+        if n1 not in idx_map or n2 not in idx_map:
+            raise ValueError(f"Стержень {eid}: не найден узел {n1} или {n2}.")
+        i1, i2 = idx_map[n1], idx_map[n2]
+        p1 = nodes_df.iloc[i1][["X, м", "Y, м", "Z, м"]].values.astype(float)
+        p2 = nodes_df.iloc[i2][["X, м", "Y, м", "Z, м"]].values.astype(float)
+        vec = p2 - p1
+        L = float(np.linalg.norm(vec))
+        if L < 1e-6:
+            raise ValueError(f"Стержень {eid} имеет нулевую длину.")
+        cx, cy, cz = vec / L
+
+        A_cm2, i_min_cm, mass_kg_m = get_section_properties(r["Категория"], r["Профиль"])
+        A_mm2 = A_cm2 * 100.0
+        L_mm = L * 1000.0
+
+        if add_self_weight:
+            w_N = mass_kg_m * L * 9.81 * 1.05
+            F[3*i1 + 2] -= 0.5 * w_N
+            F[3*i2 + 2] -= 0.5 * w_N
+
+        k_el = (E * A_mm2) / L_mm
+        T = np.array([
+            [cx*cx, cx*cy, cx*cz],
+            [cy*cx, cy*cy, cy*cz],
+            [cz*cx, cz*cy, cz*cz]
+        ])
+        ke = k_el * np.block([[T, -T], [-T, T]])
+        dofs = [3*i1, 3*i1+1, 3*i1+2, 3*i2, 3*i2+1, 3*i2+2]
+        for a, da in enumerate(dofs):
+            for b, db in enumerate(dofs):
+                K[da, db] += ke[a, b]
+
+        elem_list.append({
+            "eid": eid, "n1": n1, "n2": n2, "i1": i1, "i2": i2,
+            "p1": p1, "p2": p2, "L": L, "cx": cx, "cy": cy, "cz": cz,
+            "group": r["Группа"], "cat": r["Категория"], "prof": r["Профиль"],
+            "mu_ef": float(r["μ_ef"]), "A_cm2": A_cm2, "A_mm2": A_mm2,
+            "i_min_cm": i_min_cm, "mass_kg_m": mass_kg_m
+        })
+
+    # Граничные условия (опоры)
+    fixed_dofs = []
+    for i, r in nodes_df.iterrows():
+        if bool(r["Опора X"]): fixed_dofs.append(3*i + 0)
+        if bool(r["Опора Y"]): fixed_dofs.append(3*i + 1)
+        if bool(r["Опора Z"]): fixed_dofs.append(3*i + 2)
+
+    free_dofs = [d for d in range(n_dof) if d not in fixed_dofs]
+    if not free_dofs:
+        raise ValueError("Все узлы закреплены!")
+
+    K_ff = K[np.ix_(free_dofs, free_dofs)]
+    F_f = F[free_dofs]
+
+    try:
+        U_f = np.linalg.solve(K_ff, F_f)
+    except np.linalg.LinAlgError:
+        raise ValueError("Система геометрически изменяема (матрица жесткости вырождена). Проверьте связи и опоры!")
+
+    U = np.zeros(n_dof, dtype=float)
+    U[free_dofs] = U_f
+    R_vec = K @ U - F  # Опорные реакции (Н)
+
+    # Таблица узлов и перемещений (2 ГПС по СП 20.13330)
+    f_lim_mm = (span_m * 1000.0) / defl_ratio
+    node_res = []
+    for i, r in nodes_df.iterrows():
+        ux, uy, uz = U[3*i], U[3*i+1], U[3*i+2]
+        u_tot = math.sqrt(ux**2 + uy**2 + uz**2)
+        node_res.append({
+            "Узел": int(r["Узел"]),
+            "X, м": r["X, м"], "Y, м": r["Y, м"], "Z, м": r["Z, м"],
+            "ΔX, мм": round(ux, 3), "ΔY, мм": round(uy, 3), "ΔZ, мм": round(uz, 3),
+            "Полный прогиб, мм": round(u_tot, 3),
+            "Допуск [f], мм": round(f_lim_mm, 2),
+            "2 ГПС (Прогиб)": "✅ Норма" if abs(uz) <= f_lim_mm else "❌ Превышен",
+            "Rx, кН": round(R_vec[3*i]/1000.0, 2) if r["Опора X"] else 0.0,
+            "Ry, кН": round(R_vec[3*i+1]/1000.0, 2) if r["Опора Y"] else 0.0,
+            "Rz, кН": round(R_vec[3*i+2]/1000.0, 2) if r["Опора Z"] else 0.0,
+        })
+    nodes_out_df = pd.DataFrame(node_res)
+
+    # Таблица стержней и проверки 1 ГПС по СП 16.13330
+    elem_res = []
+    for el in elem_list:
+        i1, i2 = el["i1"], el["i2"]
+        u1 = U[3*i1:3*i1+3]
+        u2 = U[3*i2:3*i2+3]
+        du = float(np.dot(u2 - u1, np.array([el["cx"], el["cy"], el["cz"]])))
+        N_N = (E * el["A_mm2"] / (el["L"] * 1000.0)) * du
+        N_kN = N_N / 1000.0
+        sigma_MPa = N_N / el["A_mm2"]
+
+        l_ef_cm = el["mu_ef"] * el["L"] * 100.0
+        lam = l_ef_cm / el["i_min_cm"]
+
+        if N_N >= 0:  # Растяжение
+            work_type = "Растяжение"
+            lam_lim = 400.0
+            phi = 1.0
+            k_strength = abs(sigma_MPa) / (Ry * gamma_c)
+            k_stab = 0.0
+        else:         # Сжатие
+            work_type = "Сжатие"
+            lam_lim = 180.0 - 60.0 * 0.5  # ориентировочно 150 для элементов ферм
+            phi = calc_phi_buckling(lam, Ry, E)
+            k_strength = abs(sigma_MPa) / (Ry * gamma_c)
+            k_stab = abs(sigma_MPa) / (phi * Ry * gamma_c)
+
+        k_slend = lam / lam_lim
+        k_max = max(k_strength, k_stab)
+        status = "✅ Проходит" if (k_max <= 1.0 and k_slend <= 1.0) else "❌ Не проходит"
+
+        elem_res.append({
+            "Стержень": el["eid"], "Узел 1": el["n1"], "Узел 2": el["n2"],
+            "Группа": el["group"], "Профиль": el["prof"],
+            "Длина L, м": round(el["L"], 3),
+            "Масса, кг": round(el["mass_kg_m"] * el["L"], 2),
+            "Усилие N, кН": round(N_kN, 2),
+            "Работа": work_type,
+            "Напряжение σ, МПа": round(sigma_MPa, 2),
+            "Гибкость λ": round(lam, 1),
+            "Кисп (Прочность)": round(k_strength, 3),
+            "Кисп (Устойчивость)": round(k_stab, 3),
+            "Кисп (Гибкость)": round(k_slend, 3),
+            "Статус 1 ГПС": status,
+            "_p1": el["p1"], "_p2": el["p2"], "_u1": u1, "_u2": u2
+        })
+    elems_out_df = pd.DataFrame(elem_res)
+    return nodes_out_df, elems_out_df
+# =====================================================================
+# ИНТЕРФЕЙС ПРИЛОЖЕНИЯ (SIDEBAR + ВКЛАДКИ)
+# =====================================================================
+with st.sidebar:
+    st.header("1. Исходные данные")
+    preset = st.selectbox(
+        "Выберите шаблон конструкции:",
+        ["Плоская трапецеидальная ферма (Молодечно, L=12 м)", "Пространственная башня / ячейка 3D"]
+    )
+    if "nodes_df" not in st.session_state or st.session_state.get("current_preset") != preset:
+        n_df, e_df, l_df = get_preset_data(preset)
+        st.session_state["nodes_df"] = n_df
+        st.session_state["elements_df"] = e_df
+        st.session_state["loads_df"] = l_df
+        st.session_state["current_preset"] = preset
+
+    st.subheader("Загрузка из Excel (.xlsx)")
+    uploaded_xlsx = st.file_uploader("Загрузить файл с листами: Узлы, Стержни, Нагрузки", type=["xlsx"])
+    if uploaded_xlsx is not None:
+        try:
+            xls = pd.ExcelFile(uploaded_xlsx)
+            if "Узлы" in xls.sheet_names:
+                st.session_state["nodes_df"] = pd.read_excel(xls, "Узлы")
+            if "Стержни" in xls.sheet_names:
+                st.session_state["elements_df"] = pd.read_excel(xls, "Стержни")
+            if "Нагрузки" in xls.sheet_names:
+                st.session_state["loads_df"] = pd.read_excel(xls, "Нагрузки")
+            st.success("Данные из Excel успешно загружены!")
+        except Exception as e:
+            st.error(f"Ошибка чтения Excel: {e}")
+
+    st.header("2. Параметры норм (СП 16 / СП 20)")
+    steel_grade = st.selectbox("Марка стали:", list(STEEL_GRADES.keys()), index=0)
+    gamma_c = st.number_input("Коэффициент условий работы γc:", min_value=0.5, max_value=1.2, value=1.0, step=0.05)
+    add_self_weight = st.checkbox("Учитывать собственный вес стержней (γf = 1.05)", value=True)
+    span_m = st.number_input("Расчетный пролет L, м (для проверки прогиба):", min_value=1.0, max_value=200.0, value=12.0, step=1.0)
+    defl_ratio = st.number_input("Предельный прогиб L / ... (СП 20.13330):", min_value=50, max_value=1000, value=250, step=10)
+    deform_scale = st.slider("Масштаб деформированной схемы (3D):", min_value=1, max_value=500, value=50)
+
+tab1, tab2, tab3, tab4 = st.tabs([
+    "📋 Редактор геометрии и нагрузок",
+    "🧊 3D-модель и усилия",
+    "📐 2D-эпюры усилий и напряжений",
+    "📊 Ведомость проверок (1 и 2 ГПС)"
+])
+
+with tab1:
+    c1, c2 = st.columns([1.2, 1])
+    with c1:
+        st.subheader("Узлы и опоры")
+        st.session_state["nodes_df"] = st.data_editor(st.session_state["nodes_df"], num_rows="dynamic", use_container_width=True)
+        st.subheader("Узловые нагрузки (кН)")
+        st.session_state["loads_df"] = st.data_editor(st.session_state["loads_df"], num_rows="dynamic", use_container_width=True)
+    with c2:
+        st.subheader("Стержни и профили")
+        st.session_state["elements_df"] = st.data_editor(st.session_state["elements_df"], num_rows="dynamic", use_container_width=True)
+        with st.expander("📖 Справочник доступного сортамента"):
+            st.dataframe(SORTAMENT, use_container_width=True, height=250)
+
+try:
+    nodes_res, elems_res = run_fem_analysis(
+        st.session_state["nodes_df"],
+        st.session_state["elements_df"],
+        st.session_state["loads_df"],
+        steel_grade, gamma_c, add_self_weight, span_m, defl_ratio
+    )
+
+    with tab2:
+        st.subheader("Интерактивная 3D-схема конструкции")
+        fig3d = go.Figure()
+        max_N = max(1e-3, elems_res["Усилие N, кН"].abs().max())
+
+        for _, row in elems_res.iterrows():
+            p1, p2 = row["_p1"], row["_p2"]
+            u1, u2 = row["_u1"] / 1000.0 * deform_scale, row["_u2"] / 1000.0 * deform_scale
+            N_val = row["Усилие N, кН"]
+            color = "blue" if N_val > 0.05 else ("red" if N_val < -0.05 else "gray")
+
+            # Исходная геометрия
+            fig3d.add_trace(go.Scatter3d(
+                x=[p1[0], p2[0]], y=[p1[1], p2[1]], z=[p1[2], p2[2]],
+                mode="lines", line=dict(color=color, width=5),
+                name=f"Ст.{row['Стержень']}: N={N_val} кН",
+                hoverinfo="name"
+            ))
+            # Деформированная схема
+            fig3d.add_trace(go.Scatter3d(
+                x=[p1[0]+u1[0], p2[0]+u2[0]], y=[p1[1]+u1[1], p2[1]+u2[1]], z=[p1[2]+u1[2], p2[2]+u2[2]],
+                mode="lines", line=dict(color="orange", width=2, dash="dash"),
+                showlegend=False, hoverinfo="skip"
+            ))
+
+        fig3d.add_trace(go.Scatter3d(
+            x=nodes_res["X, м"], y=nodes_res["Y, м"], z=nodes_res["Z, м"],
+            mode="markers+text", text=nodes_res["Узел"].astype(str),
+            marker=dict(size=5, color="black"), name="Узлы"
+        ))
+        fig3d.update_layout(
+            scene=dict(aspectmode="data", xaxis_title="X, м", yaxis_title="Y, м", zaxis_title="Z, м"),
+            height=600, margin=dict(l=0, r=0, t=30, b=0)
+        )
+        st.plotly_chart(fig3d, use_container_width=True)
+        st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), 🟠 Оранжевый пунктир — деформированная схема.")
+
+    with tab3:
+        st.subheader("2D-эпюры продольных усилий N и напряжений σ")
+        plane = st.radio("Плоскость проекции:", ["XZ (Фасад)", "XY (План)", "YZ (Торец)"], horizontal=True)
+        idx_a, idx_b = (0, 2) if plane == "XZ (Фасад)" else ((0, 1) if plane == "XY (План)" else (1, 2))
+        lbl_a, lbl_b = ("X, м", "Z, м") if plane == "XZ (Фасад)" else (("X, м", "Y, м") if plane == "XY (План)" else ("Y, м", "Z, м"))
+
+        fig2d, (ax1, ax2) = plt.subplots(2, 1, figsize=(11, 8))
+        for ax, col_name, title_txt in [
+            (ax1, "Усилие N, кН", "Эпюра продольных усилий N, кН"),
+            (ax2, "Напряжение σ, МПа", "Эпюра нормальных напряжений σ, МПа")
+        ]:
+            max_v = max(1e-3, elems_res[col_name].abs().max())
+            scale_ep = 0.6 / max_v
+            for _, row in elems_res.iterrows():
+                p1, p2 = row["_p1"], row["_p2"]
+                x1, y1 = p1[idx_a], p1[idx_b]
+                x2, y2 = p2[idx_a], p2[idx_b]
+                ax.plot([x1, x2], [y1, y2], "k-", lw=1.5)
+                dx, dy = x2 - x1, y2 - y1
+                L_2d = math.hypot(dx, dy)
+                val = row[col_name]
+                if L_2d > 1e-4 and abs(val) > 1e-3:
+                    nx, ny = -dy / L_2d, dx / L_2d
+                    off_x, off_y = nx * val * scale_ep, ny * val * scale_ep
+                    c_ep = "royalblue" if val > 0 else "crimson"
+                    ax.fill([x1, x2, x2 + off_x, x1 + off_x], [y1, y2, y2 + off_y, y1 + off_y], color=c_ep, alpha=0.35)
+                    ax.text((x1+x2)/2 + off_x*0.6, (y1+y2)/2 + off_y*0.6, f"{val:.1f}", fontsize=8, ha="center")
+            ax.set_title(title_txt)
+            ax.set_xlabel(lbl_a)
+            ax.set_ylabel(lbl_b)
+            ax.grid(True, linestyle=":", alpha=0.6)
+            ax.axis("equal")
+        plt.tight_layout()
+        st.pyplot(fig2d)
+
+    with tab4:
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Общая масса стали", f"{elems_res['Масса, кг'].sum():.1f} кг")
+        m2.metric("Макс. сжатие", f"{elems_res['Усилие N, кН'].min():.2f} кН")
+        m3.metric("Макс. растяжение", f"{elems_res['Усилие N, кН'].max():.2f} кН")
+        m4.metric("Макс. прогиб |ΔZ|", f"{nodes_res['ΔZ, мм'].abs().max():.2f} мм")
+
+        st.subheader("Проверка стержней по 1 ГПС (СП 16.13330)")
+        disp_elems = elems_res.drop(columns=["_p1", "_p2", "_u1", "_u2"])
+        st.dataframe(disp_elems, use_container_width=True)
+
+        st.subheader("Перемещения узлов (2 ГПС) и опорные реакции")
+        st.dataframe(nodes_res, use_container_width=True)
+
+        # Экспорт отчета в Excel
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+            disp_elems.to_excel(writer, sheet_name="Стержни_1ГПС", index=False)
+            nodes_res.to_excel(writer, sheet_name="Узлы_и_Реакции_2ГПС", index=False)
+            st.session_state["nodes_df"].to_excel(writer, sheet_name="Узлы", index=False)
+            st.session_state["elements_df"].to_excel(writer, sheet_name="Стержни", index=False)
+            st.session_state["loads_df"].to_excel(writer, sheet_name="Нагрузки", index=False)
+        st.download_button(
+            label="📥 Скачать полный отчет в Excel (.xlsx)",
+            data=buf.getvalue(),
+            file_name="Отчет_расчета_фермы_МКЭ.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+
+except Exception as err:
+    st.error(f"Ошибка расчета: {err}")
+
