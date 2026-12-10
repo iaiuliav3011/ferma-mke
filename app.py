@@ -462,7 +462,12 @@ try:
                     off_x, off_y = nx * val * scale_ep, ny * val * scale_ep
                     c_ep = "royalblue" if val > 0 else "crimson"
                     ax.fill([x1, x2, x2 + off_x, x1 + off_x], [y1, y2, y2 + off_y, y1 + off_y], color=c_ep, alpha=0.35)
-                    ax.text((x1+x2)/2 + off_x*0.6, (y1+y2)/2 + off_y*0.6, f"{val:.1f}", fontsize=8, ha="center")
+                    t_pos = 0.32 if row.get("Группа") == "Раскос" else 0.50
+                tx = x1 + t_pos * dx + off_x * 0.6
+                ty = y1 + t_pos * dy + off_y * 0.6
+                ax.text(tx, ty, f"{val:.1f}", fontsize=8, ha="center", va="center",
+                        bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.75))
+
             ax.set_title(title_txt)
             ax.set_xlabel(lbl_a)
             ax.set_ylabel(lbl_b)
