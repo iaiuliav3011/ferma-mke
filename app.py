@@ -393,7 +393,19 @@ with tab1:
             key="editor_elements"
         )
         with st.expander("📋 Справочник доступного сортамента"):
-            st.dataframe(SORTAMENT, use_container_width=True, height=250)
+            sort_rows = [
+                {
+                    "Профиль": k,
+                    "A, см²": v[0],
+                    "b, мм": v[1],
+                    "h, мм": v[2],
+                    "i_min, см": v[3],
+                }
+                for k, v in SORTAMENT.items()
+                if isinstance(v, (tuple, list)) and len(v) >= 4
+            ]
+            st.dataframe(pd.DataFrame(sort_rows), use_container_width=True, height=280, hide_index=True)
+
 
 try:
     nodes_res, elems_res = run_fem_analysis(
