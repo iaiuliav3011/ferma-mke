@@ -247,11 +247,16 @@ def get_full_sortament():
             A, i_min = _rect_tube_props(B, H, t, is_bent=True)
             catalog[f"Труба пр. {H}x{B}x{t} ГОСТ 30245 / 32931 (A={A:.2f} см², i={i_min:.2f} см)"] = (A, float(B), float(H), i_min)
 
-    for D in:
+    for H, B, thicknesses in rect_tubes:
+        for t in thicknesses:
+            A, i_min = _rect_tube_props(B, H, t, is_bent=True)
+            catalog[f"Труба пр. {H}x{B}x{t} ГОСТ 30245 / 32931 (A={A:.2f} см², i={i_min:.2f} см)"] = (A, float(B), float(H), i_min)
+
+    for D in (6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 25, 28, 30, 32, 36, 40, 45, 50, 56, 60, 70, 80, 90, 100):
         A, i_min = _round_bar_props(D)
         catalog[f"Круг Ø{D} ГОСТ 2590-2006 / 7417-75 (A={A:.2f} см², i={i_min:.2f} см)"] = (A, float(D), float(D), i_min)
 
-    for B in:
+    for B in (6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 25, 28, 30, 32, 36, 40, 45, 50, 56, 60, 70, 80, 90, 100):
         A, i_min = _sq_bar_props(B)
         catalog[f"Квадрат {B}x{B} ГОСТ 2591-2006 (A={A:.2f} см², i={i_min:.2f} см)"] = (A, float(B), float(B), i_min)
 
