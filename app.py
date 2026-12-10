@@ -126,9 +126,23 @@ def get_preset_data(preset_name):
         return nodes, elements, loads
 
 def get_section_properties(category, profile):
-    """Безопасный поиск характеристик сечения в таблице SORTAMENT."""
+    """Безопасный поиск характеристик сечения в SORTAMENT (поддержка dict и DataFrame)."""
+    if isinstance(SORTAMENT, dict):
+        # Вариант 1: SORTAMENT — словарь {категория: {профиль: (A, b, h, i_min)}}
+        if category in SORTAMENT and isinstance(SORTAMENT[category], dict) and profile in SORTAMENT[category]:
+            vals = SORTAMENT[category][profile]
+            A_cm2 = float(vals[0])
+            i_min_cm = float(vals[-1])
+            return A_cm2, i_min_cm, A_cm2 * 0.785
+        # Вариант 2: SORTAMENT — плоский словарь {полное_название_профиля: (A, b, h, i_min)}
+        for k, vals in SORTAMENT.items():
+            if str(profile) in str(k) and isinstance(vals, (tuple, list)):
+                A_cm2 = float(vals[0])
+                i_min_cm = float(vals[-1])
+                return A_cm2, i_min_cm, A_cm2 * 0.785
+        return 10.0, 2.0, 7.85
+
     df = SORTAMENT
-    # Поддержка разных названий столбцов в sortament_db.py
     cat_col = "Категория" if "Категория" in df.columns else df.columns[0]
     prof_col = "Профиль" if "Профиль" in df.columns else df.columns[1]
     sub = df[(df[cat_col] == category) & (df[prof_col] == profile)]
@@ -141,6 +155,7 @@ def get_section_properties(category, profile):
     i_min_cm = float(row.get("i_min, см", row.get("i_min_cm", 2.0)))
     mass = float(row.get("Масса, кг/м", row.get("mass_kg_m", A_cm2 * 0.785)))
     return A_cm2, i_min_cm, mass
+
 
 def calc_phi_buckling(lam, Ry, E):
     if lam <= 0.01:
