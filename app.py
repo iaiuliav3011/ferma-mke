@@ -333,20 +333,36 @@ with tab1:
     c1, c2 = st.columns([1.2, 1])
     with c1:
         st.subheader("Узлы и опоры")
-        st.session_state["nodes_df"] = st.data_editor(st.session_state["nodes_df"], num_rows="dynamic", use_container_width=True)
+        nodes_df = st.data_editor(
+            st.session_state["nodes_df"],
+            num_rows="dynamic",
+            use_container_width=True,
+            key="editor_nodes"
+        )
         st.subheader("Узловые нагрузки (кН)")
-        st.session_state["loads_df"] = st.data_editor(st.session_state["loads_df"], num_rows="dynamic", use_container_width=True)
+        loads_df = st.data_editor(
+            st.session_state["loads_df"],
+            num_rows="dynamic",
+            use_container_width=True,
+            key="editor_loads"
+        )
     with c2:
         st.subheader("Стержни и профили")
-        st.session_state["elements_df"] = st.data_editor(st.session_state["elements_df"], num_rows="dynamic", use_container_width=True)
-        with st.expander("📖 Справочник доступного сортамента"):
+        elements_df = st.data_editor(
+            st.session_state["elements_df"],
+            num_rows="dynamic",
+            use_container_width=True,
+            key="editor_elements"
+        )
+        with st.expander("📋 Справочник доступного сортамента"):
             st.dataframe(SORTAMENT, use_container_width=True, height=250)
 
 try:
     nodes_res, elems_res = run_fem_analysis(
-        st.session_state["nodes_df"],
-        st.session_state["elements_df"],
-        st.session_state["loads_df"],
+        nodes_df,
+        elements_df,
+        loads_df,
+
         steel_grade, gamma_c, add_self_weight, span_m, defl_ratio
     )
 
