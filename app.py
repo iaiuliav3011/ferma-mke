@@ -672,7 +672,7 @@ try:
                 calc_stab_x = "Растяжение (не треб.)"
                 calc_stab_y = "Растяжение (не треб.)"
 
-                        # 5. Предельная гибкость раздельно в плоскостях XOY и XOZ (п. 10.4.1, табл. 32 и 33 СП 16.13330)
+                        # 5. Предельная гибкость (общая + раздельно XOY и XOZ, п. 10.4.1, табл. 32 и 33 СП 16.13330)
             alpha_k = max(0.5, min(1.0, max(k_str_y, k_stab_x, k_stab_y)))
             if N_kn < -0.05:
                 lam_lim = (180.0 - 60.0 * alpha_k) if ("пояс" in grp.lower() or "опор" in grp.lower()) else (210.0 - 60.0 * alpha_k)
@@ -680,12 +680,14 @@ try:
             else:
                 lam_lim = 250.0 if ("пояс" in grp.lower() or "опор" in grp.lower()) else 350.0
                 ref_tab = "табл. 33"
+            k_lam = lam_max_fact / lam_lim if lam_lim > 0 else 0.0
+            calc_lam = f"max({lam_x:.1f}; {lam_y:.1f}) / {lam_lim:.1f} ({ref_tab}) = {k_lam:.3f}"
             k_lam_x = lam_x / lam_lim if lam_lim > 0 else 0.0
             k_lam_y = lam_y / lam_lim if lam_lim > 0 else 0.0
             calc_lam_x = f"λx={lam_x:.1f} / {lam_lim:.1f} ({ref_tab}) = {k_lam_x:.3f}"
             calc_lam_y = f"λy={lam_y:.1f} / {lam_lim:.1f} ({ref_tab}) = {k_lam_y:.3f}"
 
-            # 6. Местная устойчивость стенки и полки (пп. 7.3.2, 7.3.8, 7.3.11, 8.5.1–8.5.8, 8.5.18, 9.4.2, 9.4.3, 9.4.7, 9.4.9)
+            # 6. Местная устойчивость стенки и полки (исходная п. 7.3.1–7.3.6 + раздельная по SCAD)
             if N_kn < -0.05:
                 import re
                 triplet = re.search(r"(\d+(?:[.,]\d+)?)\s*[xXхХ×]\s*(\d+(?:[.,]\d+)?)\s*[xXхХ×]\s*(\d+(?:[.,]\d+)?)", prof)
@@ -722,11 +724,15 @@ try:
                 lam_f = (b_ef_f / t_real) * sqrt_ry_e
                 k_loc_w = lam_w / lam_uw
                 k_loc_f = lam_f / lam_uf
+                k_loc = max(k_loc_w, k_loc_f)
+                calc_loc = f"λ̄w={lam_w:.2f} / λ̄uw={lam_uw:.2f} = {k_loc:.3f}"
                 calc_loc_w = f"λ̄w={lam_w:.2f} / λ̄uw={lam_uw:.2f} = {k_loc_w:.3f}"
                 calc_loc_f = f"λ̄f={lam_f:.2f} / λ̄uf={lam_uf:.2f} = {k_loc_f:.3f}"
             else:
+                k_loc = 0.0
                 k_loc_w = 0.0
                 k_loc_f = 0.0
+                calc_loc = "Растяжение (не треб.)"
                 calc_loc_w = "Растяжение (не треб.)"
                 calc_loc_f = "Растяжение (не треб.)"
 
@@ -740,25 +746,35 @@ try:
             k_nm = k_str_y + k_nm_x + k_nm_y
             calc_nm = f"{k_str_y:.3f} + {k_nm_x:.3f} + {k_nm_y:.3f} (Mx={Mx_knm:.2f}, My={My_knm:.2f}) = {k_nm:.3f}"
 
-            k_max_all = max(k_nm, k_str_y, k_str_u, k_stab_x, k_stab_y, k_lam_x, k_lam_y, k_loc_w, k_loc_f)
+            k_max_all = max(k_nm, k_str_y, k_str_u, k_stab_x, k_stab_y, k_lam, k_lam_x, k_lam_y, k_loc, k_loc_w, k_loc_f)
             verdict = "✅ Проходит" if k_max_all <= 1.0 else "❌ Не проходит (> 1.0)"
 
             detailed_rows.append({
                 "№ ст.": st_num,
-                "Группа": grp,
+                "Группа (табл. 31 СП 16)": grp,
                 "Профиль": prof,
                 "Усилие N, кН": round(N_kn, 2),
                 "Напряжение σ, МПа": round(sig_net, 1),
+                "Расчёт прочности (п. 7.1.1, ф. (5) СП 16)": calc_str_y,
+                "K_исп прочн. (п. 7.1.1)": round(k_str_y, 3),
+                "Расчёт по Ru (п. 7.1.2, ф. (6) СП 16)": calc_str_u,
+                "K_исп по Ru (п. 7.1.2)": round(k_str_u, 3),
+                "Устойчивость в пл. X (п. 7.1.3, ф. (7), табл. 31а)": calc_stab_x,
+                "K_исп уст. X (п. 7.1.3)": round(k_stab_x, 3),
+                "Устойчивость из пл. Y (п. 7.1.3, ф. (7), табл. 31б)": calc_stab_y,
+                "K_исп уст. Y (п. 7.1.3)": round(k_stab_y, 3),
+                "Гибкость λx / λy": f"{lam_x:.1f} / {lam_y:.1f}",
+                "Пред. гибкость λ_пред (п. 10.4.1, табл. 32–33)": round(lam_lim, 1),
+                "Расчёт гибкости (п. 10.4.1 СП 16)": calc_lam,
+                "K_исп гибк. (п. 10.4.1)": round(k_lam, 3),
+                "Местная уст. стенки (п. 7.3.1–7.3.6 СП 16)": calc_loc,
+                "K_исп мест. уст. (п. 7.3)": round(k_loc, 3),
                 "Прочность при совместном действии N и M без учета пластики (п. 9.1.1)": calc_nm,
                 "K_исп (п. 9.1.1)": round(k_nm, 3),
                 "Устойчивость при сжатии в плоскости XOY (XOU) (пп. 7.1.3, 7.2.2)": calc_stab_x,
                 "K_исп XOY (пп. 7.1.3, 7.2.2)": round(k_stab_x, 3),
                 "Устойчивость при сжатии в плоскости XOZ (XOV) (пп. 7.1.3, 7.2.2)": calc_stab_y,
                 "K_исп XOZ (пп. 7.1.3, 7.2.2)": round(k_stab_y, 3),
-                "Прочность при центральном сжатии/растяжении (п. 7.1.1)": calc_str_y,
-                "K_исп (п. 7.1.1)": round(k_str_y, 3),
-                "Прочность по временному сопротивлению Ru (п. 7.1.2)": calc_str_u,
-                "K_исп (п. 7.1.2)": round(k_str_u, 3),
                 "Предельная гибкость в плоскости XOY (п. 10.4.1)": calc_lam_x,
                 "K_исп гибк. XOY (п. 10.4.1)": round(k_lam_x, 3),
                 "Предельная гибкость в плоскости XOZ (п. 10.4.1)": calc_lam_y,
