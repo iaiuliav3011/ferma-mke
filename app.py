@@ -417,41 +417,44 @@ try:
     )
 
     with tab2:
-        st.subheader("Интерактивная 3D-схема конструкции")
-        fig3d = go.Figure()
-        max_N = max(1e-3, elems_res["Усилие N, кН"].abs().max())
+            st.subheader("Плоская расчётная схема конструкции (X–Z)")
+    fig_flat, ax_f = plt.subplots(figsize=(11, 4.5))
 
-        for _, row in elems_res.iterrows():
-            p1, p2 = row["_p1"], row["_p2"]
-            u1, u2 = row["_u1"] / 1000.0 * deform_scale, row["_u2"] / 1000.0 * deform_scale
-            N_val = row["Усилие N, кН"]
-            color = "blue" if N_val > 0.05 else ("red" if N_val < -0.05 else "gray")
+    for _, row in elems_res.iterrows():
+        p1, p2 = row["_p1"], row["_p2"]
+        u1, u2 = row["_u1"] / 1000.0 * deform_scale, row["_u2"] / 1000.0 * deform_scale
+        N_val = row["Усилие N, кН"]
+        color = "royalblue" if N_val > 0.05 else ("crimson" if N_val < -0.05 else "gray")
 
-            # Исходная геометрия
-            fig3d.add_trace(go.Scatter3d(
-                x=[p1[0], p2[0]], y=[p1[1], p2[1]], z=[p1[2], p2[2]],
-                mode="lines", line=dict(color=color, width=5),
-                name=f"Ст.{row['Стержень']}: N={N_val} кН",
-                hoverinfo="name"
-            ))
-            # Деформированная схема
-            fig3d.add_trace(go.Scatter3d(
-                x=[p1[0]+u1[0], p2[0]+u2[0]], y=[p1[1]+u1[1], p2[1]+u2[1]], z=[p1[2]+u1[2], p2[2]+u2[2]],
-                mode="lines", line=dict(color="orange", width=2, dash="dash"),
-                showlegend=False, hoverinfo="skip"
-            ))
+        # Исходная геометрия
+        ax_f.plot([p1[0], p2[0]], [p1[2], p2[2]], color=color, lw=2.5)
+        # Деформированная схема (оранжевый пунктир)
+        ax_f.plot([p1[0] + u1[0], p2[0] + u2[0]], [p1[2] + u1[2], p2[2] + u2[2]],
+                  color="darkorange", lw=1.4, linestyle="--")
 
-        fig3d.add_trace(go.Scatter3d(
-            x=nodes_res["X, м"], y=nodes_res["Y, м"], z=nodes_res["Z, м"],
-            mode="markers+text", text=nodes_res["Узел"].astype(str),
-            marker=dict(size=5, color="black"), name="Узлы"
-        ))
-        fig3d.update_layout(
-            scene=dict(aspectmode="data", xaxis_title="X, м", yaxis_title="Y, м", zaxis_title="Z, м"),
-            height=600, margin=dict(l=0, r=0, t=30, b=0)
-        )
-        st.plotly_chart(fig3d, use_container_width=True)
-        st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), 🟠 Оранжевый пунктир — деформированная схема.")
+    # Узлы и их номера
+    for _, nr in nodes_res.iterrows():
+        nx0, nz0 = nr["X, м"], nr["Z, м"]
+        ax_f.plot(nx0, nz0, "ko", markersize=5)
+        ax_f.text(nx0, nz0 + 0.14, str(int(nr["Узел"])), fontsize=8.5, fontweight="bold", ha="center",
+                  bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.75))
+
+    # Обозначение опор
+    for _, n_in in nodes_df.iterrows():
+        ox, oz = float(n_in["X, м"]), float(n_in["Z, м"])
+        if bool(n_in.get("Опора X", False)) and bool(n_in.get("Опора Z", False)):
+            ax_f.plot(ox, oz - 0.16, "^", color="crimson", markersize=11)
+        elif bool(n_in.get("Опора Z", False)):
+            ax_f.plot(ox, oz - 0.16, "^", color="darkorange", markersize=11)
+
+    ax_f.set_xlabel("X, м")
+    ax_f.set_ylabel("Z, м")
+    ax_f.grid(True, linestyle=":", alpha=0.6)
+    ax_f.axis("equal")
+    plt.tight_layout()
+    st.pyplot(fig_flat)
+    st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), 🟠 Оранжевый пунктир — деформированная схема.")
+
 
     with tab3:
         st.subheader("2D-эпюры продольных усилий N и напряжений σ")
