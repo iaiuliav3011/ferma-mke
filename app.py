@@ -591,9 +591,10 @@ try:
         with c_p3:
             gc_cur = st.number_input("Коэф. условий работы γc (табл. 1 СП 16):", 0.70, 1.10, 1.00, 0.05)
 
-        Ry_cur = float(STEEL_GRADES[steel_choice]["Ry"])
-        Ru_cur = float(STEEL_GRADES[steel_choice].get("Ru", Ry_cur * 1.45))
-        gamma_u = 1.30
+       st_key = next((v for v in locals().values() if isinstance(v, str) and v in STEEL_GRADES), list(STEEL_GRADES.keys())[0])
+       Ry_cur = float(STEEL_GRADES[st_key]["Ry"])
+       Ru_cur = float(STEEL_GRADES[st_key].get("Ru", Ry_cur * 1.45))
+
 
         def calc_phi_sp(lam_val, ry_val):
             if lam_val <= 1e-6:
