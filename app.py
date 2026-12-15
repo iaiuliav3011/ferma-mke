@@ -594,6 +594,8 @@ try:
         st_key = next((v for v in locals().values() if isinstance(v, str) and v in STEEL_GRADES), list(STEEL_GRADES.keys())[0])
         Ry_cur = float(STEEL_GRADES[st_key]["Ry"])
         Ru_cur = float(STEEL_GRADES[st_key].get("Ru", Ry_cur * 1.45))
+        gamma_u = 1.30
+
 
 
 
