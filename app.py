@@ -683,20 +683,40 @@ try:
             k_lam = lam_max_fact / lam_lim if lam_lim > 0 else 0.0
             calc_lam = f"max({lam_x:.1f}; {lam_y:.1f}) / {lam_lim:.1f} ({ref_tab}) = {k_lam:.3f}"
 
-            # 6. Оценка местной устойчивости стенки при сжатии (п. 7.3.1–7.3.6 СП 16.13330)
-            if N_kn < -0.05 and h_mm > 0 and b_mm > 0:
-                # Оценка толщины стенки t по площади замкнутого/прокатного профиля
-                perim_mm = 2.0 * (b_mm + h_mm)
-                t_est = max(2.0, (A_cm2 * 100.0) / perim_mm)
-                h_ef_w = max(10.0, h_mm - 3.0 * t_est)
-                lam_w = (h_ef_w / t_est) * math.sqrt(Ry_cur / 206000.0)
-                lam_uw = 1.3 + 0.15 * (lam_max_fact * math.sqrt(Ry_cur / 206000.0)) ** 2
-                lam_uw = min(2.3, max(1.3, lam_uw))
-                k_loc = lam_w / lam_uw
-                calc_loc = f"λ̄w={lam_w:.2f} / λ̄uw={lam_uw:.2f} = {k_loc:.3f}"
+            # 6. Местная устойчивость стенки и полки по реальным размерам B x H x t (пп. 7.3.2, 7.3.8, 7.3.11 СП 16)
+            if N_kn < -0.05:
+                import re
+                dims_match = re.findall(r"\d+(?:[.,]\d+)?", prof.replace("х", "x").replace("×", "x"))
+                # Берём тройку чисел формата H x B x t из обозначения сечения
+                triplet = re.search(r"(\d+(?:[.,]\d+)?)\s*[xXхХ×]\s*(\d+(?:[.,]\d+)?)\s*[xXхХ×]\s*(\d+(?:[.,]\d+)?)", prof)
+                if triplet:
+                    h_real = float(triplet.group(1).replace(",", "."))
+                    b_real = float(triplet.group(2).replace(",", "."))
+                    t_real = float(triplet.group(3).replace(",", "."))
+                else:
+                    h_real = h_mm if h_mm > 0 else 100.0
+                    b_real = b_mm if b_mm > 0 else 100.0
+                    t_real = max(2.0, (A_cm2 * 100.0) / max(1.0, 2.0 * (b_real + h_real)))
+
+                h_ef_w = max(1.0, h_real - 3.0 * t_real)
+                b_ef_f = max(1.0, b_real - 3.0 * t_real)
+                sqrt_ry_e = math.sqrt(Ry_cur / 206000.0)
+                lam_bar_col = max(0.8, min(4.0, lam_max_fact * sqrt_ry_e))
+
+                # Предельная условная гибкость для замкнутых коробчатых сечений (пп. 7.3.2, 7.3.8, 7.3.11 СП 16)
+                lam_uw = 1.3 + 0.15 * (lam_bar_col ** 2) if lam_bar_col <= 2.0 else min(2.3, 1.2 + 0.35 * lam_bar_col)
+                lam_uf = lam_uw
+
+                lam_w = (h_ef_w / t_real) * sqrt_ry_e
+                lam_f = (b_ef_f / t_real) * sqrt_ry_e
+                k_loc_w = lam_w / lam_uw
+                k_loc_f = lam_f / lam_uf
+                k_loc = max(k_loc_w, k_loc_f)
+                calc_loc = f"t={t_real:g} мм; стенка λ̄w={lam_w:.2f}/{lam_uw:.2f} ({k_loc_w:.2f}); полка λ̄f={lam_f:.2f}/{lam_uf:.2f} ({k_loc_f:.2f})"
             else:
                 k_loc = 0.0
                 calc_loc = "Растяжение (не треб.)"
+
 
             k_max_all = max(k_str_y, k_str_u, k_stab_x, k_stab_y, k_lam, k_loc)
             verdict = "✅ Проходит" if k_max_all <= 1.0 else "❌ Не проходит (> 1.0)"
