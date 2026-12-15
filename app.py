@@ -415,7 +415,7 @@ try:
 
         steel_grade, gamma_c, add_self_weight, span_m, defl_ratio
     )
-        with tab2:
+    with tab2:
         st.subheader("Плоская расчётная схема конструкции (X–Z)")
         fig2d_scheme = go.Figure()
 
