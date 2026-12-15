@@ -492,78 +492,78 @@ try:
 
 
 
-    with tab3:
-    idx_a, idx_b = 0, 2
-    lbl_a, lbl_b = "X, м", "Z, м"
-    fig2d, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, figsize=(11, 16))
-
-    # 1 и 2. Эпюры усилий N и напряжений σ
-    for ax, col_name, title_txt in [
-        (ax1, "Усилие N, кН", "Эпюра продольных усилий N, кН"),
-        (ax2, "Напряжение σ, МПа", "Эпюра нормальных напряжений σ, МПа")
-    ]:
-        max_v = max(1e-3, elems_res[col_name].abs().max())
-        scale_ep = 0.6 / max_v
-        for _, row in elems_res.iterrows():
-            p1, p2 = row["_p1"], row["_p2"]
-            x1, y1 = p1[idx_a], p1[idx_b]
-            x2, y2 = p2[idx_a], p2[idx_b]
-            ax.plot([x1, x2], [y1, y2], "k-", lw=1.5)
-            dx, dy = x2 - x1, y2 - y1
-            L_2d = math.hypot(dx, dy)
-            val = row[col_name]
-            if L_2d > 1e-4 and abs(val) > 1e-3:
-                nx, ny = -dy / L_2d, dx / L_2d
-                off_x, off_y = nx * val * scale_ep, ny * val * scale_ep
-                c_ep = "royalblue" if val > 0 else "crimson"
-                ax.fill([x1, x2, x2 + off_x, x1 + off_x], [y1, y2, y2 + off_y, y1 + off_y], color=c_ep, alpha=0.35)
-                t_pos = 0.32 if row.get("Группа") == "Раскос" else 0.50
-                tx = x1 + t_pos * dx + off_x * 0.6
-                ty = y1 + t_pos * dy + off_y * 0.6
-                ax.text(tx, ty, f"{val:.1f}", fontsize=8, ha="center", va="center",
-                        bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.75))
-
-        ax.set_title(title_txt)
-        ax.set_xlabel(lbl_a)
-        ax.set_ylabel(lbl_b)
-        ax.grid(True, linestyle=":", alpha=0.6)
-        ax.axis("equal")
-
-    # 3 и 4. Эпюры перемещений по оси X (ux, мм) и по оси Z (uz, мм)
-    for ax_d, disp_col, title_d in [
-        (ax3, "ux, мм", "Эпюра горизонтальных перемещений по оси X (ux), мм"),
-        (ax4, "uz, мм", "Эпюра вертикальных прогибов по оси Z (uz), мм"),
-    ]:
-        max_d = max(1e-6, max(nodes_res["ux, мм"].abs().max(), nodes_res["uz, мм"].abs().max()))
-        scale_d = 0.8 / (max_d / 1000.0)
-
-        for _, row in elems_res.iterrows():
-            n1_r = nodes_res[nodes_res["Узел"] == row["Узел 1"]].iloc[0]
-            n2_r = nodes_res[nodes_res["Узел"] == row["Узел 2"]].iloc[0]
-            x1, z1 = n1_r["X, м"], n1_r["Z, м"]
-            x2, z2 = n2_r["X, м"], n2_r["Z, м"]
-            ax_d.plot([x1, x2], [z1, z2], color="gray", linestyle="--", lw=1.0, alpha=0.6)
-            dx1, dz1 = (n1_r["ux, мм"] / 1000.0) * scale_d, (n1_r["uz, мм"] / 1000.0) * scale_d
-            dx2, dz2 = (n2_r["ux, мм"] / 1000.0) * scale_d, (n2_r["uz, мм"] / 1000.0) * scale_d
-            ax_d.plot([x1 + dx1, x2 + dx2], [z1 + dz1, z2 + dz2], color="darkorange", lw=2.2)
-
-        for _, nrow in nodes_res.iterrows():
-            nx0, nz0 = nrow["X, м"], nrow["Z, м"]
-            ddx, ddz = (nrow["ux, мм"] / 1000.0) * scale_d, (nrow["uz, мм"] / 1000.0) * scale_d
-            ax_d.plot(nx0 + ddx, nz0 + ddz, "o", color="darkorange", markersize=4)
-            val_disp = nrow[disp_col]
-            if abs(val_disp) > 0.05:
-                ax_d.text(nx0 + ddx, nz0 + ddz - 0.18, f"{val_disp:.2f}", fontsize=8, color="darkred", ha="center",
-                          bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.75))
-
-        ax_d.set_title(f"{title_d} (масштаб ×{int(scale_d)})")
-        ax_d.set_xlabel(lbl_a)
-        ax_d.set_ylabel(lbl_b)
-        ax_d.grid(True, linestyle=":", alpha=0.6)
-        ax_d.axis("equal")
-
-    plt.tight_layout()
-    st.pyplot(fig2d)
+        with tab3:
+        idx_a, idx_b = 0, 2
+        lbl_a, lbl_b = "X, м", "Z, м"
+        fig2d, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, figsize=(11, 16))
+    
+        # 1 и 2. Эпюры усилий N и напряжений σ
+        for ax, col_name, title_txt in [
+            (ax1, "Усилие N, кН", "Эпюра продольных усилий N, кН"),
+            (ax2, "Напряжение σ, МПа", "Эпюра нормальных напряжений σ, МПа")
+        ]:
+            max_v = max(1e-3, elems_res[col_name].abs().max())
+            scale_ep = 0.6 / max_v
+            for _, row in elems_res.iterrows():
+                p1, p2 = row["_p1"], row["_p2"]
+                x1, y1 = p1[idx_a], p1[idx_b]
+                x2, y2 = p2[idx_a], p2[idx_b]
+                ax.plot([x1, x2], [y1, y2], "k-", lw=1.5)
+                dx, dy = x2 - x1, y2 - y1
+                L_2d = math.hypot(dx, dy)
+                val = row[col_name]
+                if L_2d > 1e-4 and abs(val) > 1e-3:
+                    nx, ny = -dy / L_2d, dx / L_2d
+                    off_x, off_y = nx * val * scale_ep, ny * val * scale_ep
+                    c_ep = "royalblue" if val > 0 else "crimson"
+                    ax.fill([x1, x2, x2 + off_x, x1 + off_x], [y1, y2, y2 + off_y, y1 + off_y], color=c_ep, alpha=0.35)
+                    t_pos = 0.32 if row.get("Группа") == "Раскос" else 0.50
+                    tx = x1 + t_pos * dx + off_x * 0.6
+                    ty = y1 + t_pos * dy + off_y * 0.6
+                    ax.text(tx, ty, f"{val:.1f}", fontsize=8, ha="center", va="center",
+                            bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.75))
+    
+            ax.set_title(title_txt)
+            ax.set_xlabel(lbl_a)
+            ax.set_ylabel(lbl_b)
+            ax.grid(True, linestyle=":", alpha=0.6)
+            ax.axis("equal")
+    
+        # 3 и 4. Эпюры перемещений по оси X (ux, мм) и по оси Z (uz, мм)
+        for ax_d, disp_col, title_d in [
+            (ax3, "ux, мм", "Эпюра горизонтальных перемещений по оси X (ux), мм"),
+            (ax4, "uz, мм", "Эпюра вертикальных прогибов по оси Z (uz), мм"),
+        ]:
+            max_d = max(1e-6, max(nodes_res["ux, мм"].abs().max(), nodes_res["uz, мм"].abs().max()))
+            scale_d = 0.8 / (max_d / 1000.0)
+    
+            for _, row in elems_res.iterrows():
+                n1_r = nodes_res[nodes_res["Узел"] == row["Узел 1"]].iloc[0]
+                n2_r = nodes_res[nodes_res["Узел"] == row["Узел 2"]].iloc[0]
+                x1, z1 = n1_r["X, м"], n1_r["Z, м"]
+                x2, z2 = n2_r["X, м"], n2_r["Z, м"]
+                ax_d.plot([x1, x2], [z1, z2], color="gray", linestyle="--", lw=1.0, alpha=0.6)
+                dx1, dz1 = (n1_r["ux, мм"] / 1000.0) * scale_d, (n1_r["uz, мм"] / 1000.0) * scale_d
+                dx2, dz2 = (n2_r["ux, мм"] / 1000.0) * scale_d, (n2_r["uz, мм"] / 1000.0) * scale_d
+                ax_d.plot([x1 + dx1, x2 + dx2], [z1 + dz1, z2 + dz2], color="darkorange", lw=2.2)
+    
+            for _, nrow in nodes_res.iterrows():
+                nx0, nz0 = nrow["X, м"], nrow["Z, м"]
+                ddx, ddz = (nrow["ux, мм"] / 1000.0) * scale_d, (nrow["uz, мм"] / 1000.0) * scale_d
+                ax_d.plot(nx0 + ddx, nz0 + ddz, "o", color="darkorange", markersize=4)
+                val_disp = nrow[disp_col]
+                if abs(val_disp) > 0.05:
+                    ax_d.text(nx0 + ddx, nz0 + ddz - 0.18, f"{val_disp:.2f}", fontsize=8, color="darkred", ha="center",
+                              bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.75))
+    
+            ax_d.set_title(f"{title_d} (масштаб ×{int(scale_d)})")
+            ax_d.set_xlabel(lbl_a)
+            ax_d.set_ylabel(lbl_b)
+            ax_d.grid(True, linestyle=":", alpha=0.6)
+            ax_d.axis("equal")
+    
+        plt.tight_layout()
+        st.pyplot(fig2d)
 
 
 
