@@ -418,118 +418,153 @@ try:
 
     with tab2:
             st.subheader("Плоская расчётная схема конструкции (X–Z)")
-    fig_flat, ax_f = plt.subplots(figsize=(11, 4.5))
+    fig2d_scheme = go.Figure()
 
     for _, row in elems_res.iterrows():
         p1, p2 = row["_p1"], row["_p2"]
-        u1, u2 = row["_u1"] / 1000.0 * deform_scale, row["_u2"] / 1000.0 * deform_scale
         N_val = row["Усилие N, кН"]
+        st_num = int(row["Стержень"])
         color = "royalblue" if N_val > 0.05 else ("crimson" if N_val < -0.05 else "gray")
 
-        # Исходная геометрия
-        ax_f.plot([p1[0], p2[0]], [p1[2], p2[2]], color=color, lw=2.5)
-        # Деформированная схема (оранжевый пунктир)
-        ax_f.plot([p1[0] + u1[0], p2[0] + u2[0]], [p1[2] + u1[2], p2[2] + u2[2]],
-                  color="darkorange", lw=1.4, linestyle="--")
+        # Линия стержня с цветом по знаку усилия и всплывающей подсказкой
+        fig2d_scheme.add_trace(go.Scatter(
+            x=[p1[0], p2[0]],
+            y=[p1[2], p2[2]],
+            mode="lines",
+            line=dict(color=color, width=3.5),
+            name=f"Ст.{st_num}: N = {N_val:.2f} кН",
+            hoverinfo="name",
+            showlegend=False
+        ))
+
+        # Подпись номера стержня и значения усилия N рядом со стержнем (со сдвигом на раскосах)
+        t_pos = 0.32 if row.get("Группа") == "Раскос" else 0.50
+        tx = p1[0] + t_pos * (p2[0] - p1[0])
+        tz = p1[2] + t_pos * (p2[2] - p1[2])
+        fig2d_scheme.add_annotation(
+            x=tx, y=tz,
+            text=f"<b>{st_num}</b> ({N_val:.1f})",
+            showarrow=False,
+            font=dict(size=10, color=color),
+            bgcolor="rgba(255, 255, 255, 0.85)",
+            borderpad=1.5
+        )
 
     # Узлы и их номера
-    for _, nr in nodes_res.iterrows():
-        nx0, nz0 = nr["X, м"], nr["Z, м"]
-        ax_f.plot(nx0, nz0, "ko", markersize=5)
-        ax_f.text(nx0, nz0 + 0.14, str(int(nr["Узел"])), fontsize=8.5, fontweight="bold", ha="center",
-                  bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.75))
+    fig2d_scheme.add_trace(go.Scatter(
+        x=nodes_res["X, м"],
+        y=nodes_res["Z, м"],
+        mode="markers+text",
+        text=nodes_res["Узел"].astype(int).astype(str),
+        textposition="top center",
+        textfont=dict(size=11, color="black"),
+        marker=dict(size=7, color="black"),
+        name="Узлы",
+        hoverinfo="text",
+        showlegend=False
+    ))
 
     # Обозначение опор
     for _, n_in in nodes_df.iterrows():
         ox, oz = float(n_in["X, м"]), float(n_in["Z, м"])
         if bool(n_in.get("Опора X", False)) and bool(n_in.get("Опора Z", False)):
-            ax_f.plot(ox, oz - 0.16, "^", color="crimson", markersize=11)
+            fig2d_scheme.add_trace(go.Scatter(
+                x=[ox], y=[oz - 0.14], mode="markers",
+                marker=dict(symbol="triangle-up", size=14, color="crimson"),
+                hoverinfo="skip", showlegend=False
+            ))
         elif bool(n_in.get("Опора Z", False)):
-            ax_f.plot(ox, oz - 0.16, "^", color="darkorange", markersize=11)
+            fig2d_scheme.add_trace(go.Scatter(
+                x=[ox], y=[oz - 0.14], mode="markers",
+                marker=dict(symbol="triangle-up", size=14, color="darkorange"),
+                hoverinfo="skip", showlegend=False
+            ))
 
-    ax_f.set_xlabel("X, м")
-    ax_f.set_ylabel("Z, м")
-    ax_f.grid(True, linestyle=":", alpha=0.6)
-    ax_f.axis("equal")
-    plt.tight_layout()
-    st.pyplot(fig_flat)
-    st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), 🟠 Оранжевый пунктир — деформированная схема.")
+    fig2d_scheme.update_layout(
+        xaxis=dict(title="X, м", showgrid=True, zeroline=False),
+        yaxis=dict(title="Z, м", showgrid=True, zeroline=False, scaleanchor="x", scaleratio=1),
+        height=460,
+        margin=dict(l=20, r=20, t=20, b=20),
+        plot_bgcolor="white"
+    )
+    st.plotly_chart(fig2d_scheme, use_container_width=True)
+    st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), ⚪ Серый — нулевой стержень. Формат подписи: **№ стержня (N, кН)**.")
+
 
 
     with tab3:
-        st.subheader("2D-эпюры продольных усилий N и напряжений σ")
-        plane = st.radio("Плоскость проекции:", ["XZ (Фасад)", "XY (План)", "YZ (Торец)"], horizontal=True)
-        idx_a, idx_b = (0, 2) if plane == "XZ (Фасад)" else ((0, 1) if plane == "XY (План)" else (1, 2))
-        lbl_a, lbl_b = ("X, м", "Z, м") if plane == "XZ (Фасад)" else (("X, м", "Y, м") if plane == "XY (План)" else ("Y, м", "Z, м"))
+    idx_a, idx_b = 0, 2
+    lbl_a, lbl_b = "X, м", "Z, м"
+    fig2d, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, figsize=(11, 16))
 
-        fig2d, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(11, 12))
-        for ax, col_name, title_txt in [
-            (ax1, "Усилие N, кН", "Эпюра продольных усилий N, кН"),
-            (ax2, "Напряжение σ, МПа", "Эпюра нормальных напряжений σ, МПа")
-        ]:
-            max_v = max(1e-3, elems_res[col_name].abs().max())
-            scale_ep = 0.6 / max_v
-            for _, row in elems_res.iterrows():
-                p1, p2 = row["_p1"], row["_p2"]
-                x1, y1 = p1[idx_a], p1[idx_b]
-                x2, y2 = p2[idx_a], p2[idx_b]
-                ax.plot([x1, x2], [y1, y2], "k-", lw=1.5)
-                dx, dy = x2 - x1, y2 - y1
-                L_2d = math.hypot(dx, dy)
-                val = row[col_name]
-                if L_2d > 1e-4 and abs(val) > 1e-3:
-                    nx, ny = -dy / L_2d, dx / L_2d
-                    off_x, off_y = nx * val * scale_ep, ny * val * scale_ep
-                    c_ep = "royalblue" if val > 0 else "crimson"
-                    ax.fill([x1, x2, x2 + off_x, x1 + off_x], [y1, y2, y2 + off_y, y1 + off_y], color=c_ep, alpha=0.35)
-                    t_pos = 0.32 if row.get("Группа") == "Раскос" else 0.50
-                    tx = x1 + t_pos * dx + off_x * 0.6
-                    ty = y1 + t_pos * dy + off_y * 0.6
-                    ax.text(tx, ty, f"{val:.1f}", fontsize=8, ha="center", va="center",
-                            bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.75))
-    
-            ax.set_title(title_txt)
-            ax.set_xlabel(lbl_a)
-            ax.set_ylabel(lbl_b)
-            ax.grid(True, linestyle=":", alpha=0.6)
-            ax.axis("equal")
-    
-        # 3-й график: Эпюра прогибов / перемещений в выбранной плоскости (в мм)
-        disp_cols = [c for c in nodes_res.columns if "мм" in str(c)][:3]
-        col_da, col_db = disp_cols[idx_a], disp_cols[idx_b]
-        max_d = max(1e-6, max(nodes_res[col_da].abs().max(), nodes_res[col_db].abs().max()))
-        scale_d = 0.8 / (max_d / 1000.0)  # автоматический масштаб для наглядности прогиба
-    
-        coord_cols = ["X, м", "Y, м", "Z, м"]
-        col_ca, col_cb = coord_cols[idx_a], coord_cols[idx_b]
-    
+    # 1 и 2. Эпюры усилий N и напряжений σ
+    for ax, col_name, title_txt in [
+        (ax1, "Усилие N, кН", "Эпюра продольных усилий N, кН"),
+        (ax2, "Напряжение σ, МПа", "Эпюра нормальных напряжений σ, МПа")
+    ]:
+        max_v = max(1e-3, elems_res[col_name].abs().max())
+        scale_ep = 0.6 / max_v
+        for _, row in elems_res.iterrows():
+            p1, p2 = row["_p1"], row["_p2"]
+            x1, y1 = p1[idx_a], p1[idx_b]
+            x2, y2 = p2[idx_a], p2[idx_b]
+            ax.plot([x1, x2], [y1, y2], "k-", lw=1.5)
+            dx, dy = x2 - x1, y2 - y1
+            L_2d = math.hypot(dx, dy)
+            val = row[col_name]
+            if L_2d > 1e-4 and abs(val) > 1e-3:
+                nx, ny = -dy / L_2d, dx / L_2d
+                off_x, off_y = nx * val * scale_ep, ny * val * scale_ep
+                c_ep = "royalblue" if val > 0 else "crimson"
+                ax.fill([x1, x2, x2 + off_x, x1 + off_x], [y1, y2, y2 + off_y, y1 + off_y], color=c_ep, alpha=0.35)
+                t_pos = 0.32 if row.get("Группа") == "Раскос" else 0.50
+                tx = x1 + t_pos * dx + off_x * 0.6
+                ty = y1 + t_pos * dy + off_y * 0.6
+                ax.text(tx, ty, f"{val:.1f}", fontsize=8, ha="center", va="center",
+                        bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.75))
+
+        ax.set_title(title_txt)
+        ax.set_xlabel(lbl_a)
+        ax.set_ylabel(lbl_b)
+        ax.grid(True, linestyle=":", alpha=0.6)
+        ax.axis("equal")
+
+    # 3 и 4. Эпюры перемещений по оси X (ux, мм) и по оси Z (uz, мм)
+    for ax_d, disp_col, title_d in [
+        (ax3, "ux, мм", "Эпюра горизонтальных перемещений по оси X (ux), мм"),
+        (ax4, "uz, мм", "Эпюра вертикальных прогибов по оси Z (uz), мм"),
+    ]:
+        max_d = max(1e-6, max(nodes_res["ux, мм"].abs().max(), nodes_res["uz, мм"].abs().max()))
+        scale_d = 0.8 / (max_d / 1000.0)
+
         for _, row in elems_res.iterrows():
             n1_r = nodes_res[nodes_res["Узел"] == row["Узел 1"]].iloc[0]
             n2_r = nodes_res[nodes_res["Узел"] == row["Узел 2"]].iloc[0]
-            x1, y1 = n1_r[col_ca], n1_r[col_cb]
-            x2, y2 = n2_r[col_ca], n2_r[col_cb]
-            ax3.plot([x1, x2], [y1, y2], color="gray", linestyle="--", lw=1.0, alpha=0.6)
-            dx1, dy1 = (n1_r[col_da] / 1000.0) * scale_d, (n1_r[col_db] / 1000.0) * scale_d
-            dx2, dy2 = (n2_r[col_da] / 1000.0) * scale_d, (n2_r[col_db] / 1000.0) * scale_d
-            ax3.plot([x1 + dx1, x2 + dx2], [y1 + dy1, y2 + dy2], color="darkorange", lw=2.2)
-    
+            x1, z1 = n1_r["X, м"], n1_r["Z, м"]
+            x2, z2 = n2_r["X, м"], n2_r["Z, м"]
+            ax_d.plot([x1, x2], [z1, z2], color="gray", linestyle="--", lw=1.0, alpha=0.6)
+            dx1, dz1 = (n1_r["ux, мм"] / 1000.0) * scale_d, (n1_r["uz, мм"] / 1000.0) * scale_d
+            dx2, dz2 = (n2_r["ux, мм"] / 1000.0) * scale_d, (n2_r["uz, мм"] / 1000.0) * scale_d
+            ax_d.plot([x1 + dx1, x2 + dx2], [z1 + dz1, z2 + dz2], color="darkorange", lw=2.2)
+
         for _, nrow in nodes_res.iterrows():
-            nx0, ny0 = nrow[col_ca], nrow[col_cb]
-            ddx, ddy = (nrow[col_da] / 1000.0) * scale_d, (nrow[col_db] / 1000.0) * scale_d
-            ax3.plot(nx0 + ddx, ny0 + ddy, "o", color="darkorange", markersize=4)
-            val_disp = nrow[col_db] if abs(nrow[col_db]) >= abs(nrow[col_da]) else nrow[col_da]
+            nx0, nz0 = nrow["X, м"], nrow["Z, м"]
+            ddx, ddz = (nrow["ux, мм"] / 1000.0) * scale_d, (nrow["uz, мм"] / 1000.0) * scale_d
+            ax_d.plot(nx0 + ddx, nz0 + ddz, "o", color="darkorange", markersize=4)
+            val_disp = nrow[disp_col]
             if abs(val_disp) > 0.05:
-                ax3.text(nx0 + ddx, ny0 + ddy - 0.18, f"{val_disp:.2f}", fontsize=8, color="darkred", ha="center",
-                         bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.75))
-    
-        ax3.set_title(f"Эпюра перемещений (прогибов), мм (масштаб ×{int(scale_d)})")
-        ax3.set_xlabel(lbl_a)
-        ax3.set_ylabel(lbl_b)
-        ax3.grid(True, linestyle=":", alpha=0.6)
-        ax3.axis("equal")
-    
-        plt.tight_layout()
-        st.pyplot(fig2d)
+                ax_d.text(nx0 + ddx, nz0 + ddz - 0.18, f"{val_disp:.2f}", fontsize=8, color="darkred", ha="center",
+                          bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.75))
+
+        ax_d.set_title(f"{title_d} (масштаб ×{int(scale_d)})")
+        ax_d.set_xlabel(lbl_a)
+        ax_d.set_ylabel(lbl_b)
+        ax_d.grid(True, linestyle=":", alpha=0.6)
+        ax_d.axis("equal")
+
+    plt.tight_layout()
+    st.pyplot(fig2d)
+
 
 
     with tab4:
