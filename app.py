@@ -579,28 +579,168 @@ try:
         m1.metric("Общая масса стали", f"{elems_res['Масса, кг'].sum():.1f} кг")
         m2.metric("Макс. сжатие", f"{elems_res['Усилие N, кН'].min():.2f} кН")
         m3.metric("Макс. растяжение", f"{elems_res['Усилие N, кН'].max():.2f} кН")
-        m4.metric("Макс. прогиб |ΔZ|", f"{nodes_res['ΔZ, мм'].abs().max():.2f} мм")
+        disp_z_col = [c for c in nodes_res.columns if "мм" in str(c)][2]
+        m4.metric("Макс. прогиб |ΔZ|", f"{nodes_res[disp_z_col].abs().max():.2f} мм")
 
-        st.subheader("Проверка стержней по 1 ГПС (СП 16.13330)")
-        disp_elems = elems_res.drop(columns=["_p1", "_p2", "_u1", "_u2"])
-        st.dataframe(disp_elems, use_container_width=True)
+        st.subheader("Полная ведомость проверок стержней плоской фермы по СП 16.13330.2017")
+        c_p1, c_p2, c_p3 = st.columns(3)
+        with c_p1:
+            kn_net = st.number_input("Коэф. ослабления нетто An/A (п. 7.1.1):", 0.70, 1.00, 1.00, 0.05)
+        with c_p2:
+            muy_mult = st.number_input("Множитель расчётной длины из плоскости (к L):", 0.5, 3.0, 1.0, 0.5)
+        with c_p3:
+            gc_cur = st.number_input("Коэф. условий работы γc (табл. 1 СП 16):", 0.70, 1.10, 1.00, 0.05)
 
-        st.subheader("Перемещения узлов (2 ГПС) и опорные реакции")
-        st.dataframe(nodes_res, use_container_width=True)
+        Ry_cur = float(STEEL_GRADES[steel_choice]["Ry"])
+        Ru_cur = float(STEEL_GRADES[steel_choice].get("Ru", Ry_cur * 1.45))
+        gamma_u = 1.30
+
+        def calc_phi_sp(lam_val, ry_val):
+            if lam_val <= 1e-6:
+                return 1.0
+            lb = lam_val * math.sqrt(ry_val / 206000.0)
+            if lb <= 0.4:
+                return 1.0
+            dlt = 9.87 * (1.0 - 0.04 + 0.09 * lb) + lb ** 2
+            return min(1.0, max(0.05, 0.5 * (dlt - math.sqrt(max(0.0, dlt ** 2 - 39.48 * lb ** 2))) / (lb ** 2)))
+
+        detailed_rows = []
+        for idx, row in elems_res.iterrows():
+            st_num = int(row["Стержень"])
+            grp = str(row.get("Группа", "Раскос"))
+            prof = str(row.get("Профиль", ""))
+            L_m = float(row.get("Длина L, м", math.dist(row["_p1"], row["_p2"])))
+            N_kn = float(row["Усилие N, кН"])
+            sig_mpa = abs(float(row["Напряжение σ, МПа"]))
+
+            # Извлекаем геометрические характеристики из сортамента
+            p_vals = SORTAMENT.get(prof, None)
+            if isinstance(p_vals, (tuple, list)) and len(p_vals) >= 4:
+                A_cm2 = float(p_vals[0])
+                b_mm = float(p_vals[1])
+                h_mm = float(p_vals[2])
+                i_min = float(p_vals[3])
+                i_x = float(p_vals[4]) if len(p_vals) >= 5 and float(p_vals[4]) > 0 else i_min
+                i_y = i_min
+            else:
+                A_cm2 = round((abs(N_kn) * 10.0) / sig_mpa, 2) if sig_mpa > 1e-3 else 10.0
+                b_mm, h_mm = 100.0, 100.0
+                i_x = i_y = round(math.sqrt(A_cm2) * 0.65, 2)
+
+            An_cm2 = A_cm2 * kn_net
+            sig_net = (abs(N_kn) * 10.0) / An_cm2 if An_cm2 > 0 else 0.0
+
+            # Расчётные длины по табл. 31 СП 16.13330
+            mux = 0.8 if grp in ("Раскос", "Стойка") else 1.0
+            muy = (0.8 if grp in ("Раскос", "Стойка") else 1.0) * muy_mult
+            lefx_cm = mux * L_m * 100.0
+            lefy_cm = muy * L_m * 100.0
+            lam_x = lefx_cm / i_x if i_x > 0 else 0.0
+            lam_y = lefy_cm / i_y if i_y > 0 else 0.0
+            lam_max_fact = max(lam_x, lam_y)
+
+            # 1. Прочность по текучести (п. 7.1.1, ф. (5) СП 16.13330)
+            N_str_y = (An_cm2 * 1e-4) * (Ry_cur * 1e3) * gc_cur
+            k_str_y = abs(N_kn) / N_str_y if N_str_y > 0 else 0.0
+            calc_str_y = f"|N|/(An·Ry·γc) = {abs(N_kn):.1f}/{N_str_y:.1f} = {k_str_y:.3f}"
+
+            # 2. Прочность по временному сопротивлению (п. 7.1.2, ф. (6) СП 16.13330 — при растяжении)
+            if N_kn > 0.05:
+                N_str_u = (An_cm2 * 1e-4) * (Ru_cur * 1e3) * gc_cur / gamma_u
+                k_str_u = N_kn / N_str_u if N_str_u > 0 else 0.0
+                calc_str_u = f"N·γu/(An·Ru·γc) = {N_kn:.1f}/{N_str_u:.1f} = {k_str_u:.3f}"
+            else:
+                k_str_u = 0.0
+                calc_str_u = "Сжатие (не треб.)"
+
+            # 3 и 4. Устойчивость в плоскости X и из плоскости Y (п. 7.1.3, ф. (7), табл. 31 СП 16.13330)
+            if N_kn < -0.05:
+                phi_x = calc_phi_sp(lam_x, Ry_cur)
+                phi_y = calc_phi_sp(lam_y, Ry_cur)
+                N_cap_base = (A_cm2 * 1e-4) * (Ry_cur * 1e3) * gc_cur
+                k_stab_x = abs(N_kn) / (phi_x * N_cap_base) if (phi_x * N_cap_base) > 0 else 0.0
+                k_stab_y = abs(N_kn) / (phi_y * N_cap_base) if (phi_y * N_cap_base) > 0 else 0.0
+                calc_stab_x = f"φx={phi_x:.3f}; {abs(N_kn):.1f}/({phi_x:.3f}·{N_cap_base:.1f}) = {k_stab_x:.3f}"
+                calc_stab_y = f"φy={phi_y:.3f}; {abs(N_kn):.1f}/({phi_y:.3f}·{N_cap_base:.1f}) = {k_stab_y:.3f}"
+            else:
+                phi_x = phi_y = 1.0
+                k_stab_x = k_stab_y = 0.0
+                calc_stab_x = "Растяжение (не треб.)"
+                calc_stab_y = "Растяжение (не треб.)"
+
+            # 5. Предельная гибкость (п. 10.4.1, табл. 32 и табл. 33 СП 16.13330)
+            alpha_k = max(0.5, min(1.0, max(k_str_y, k_stab_x, k_stab_y)))
+            if N_kn < -0.05:
+                lam_lim = (180.0 - 60.0 * alpha_k) if ("пояс" in grp.lower() or "опор" in grp.lower()) else (210.0 - 60.0 * alpha_k)
+                ref_tab = "табл. 32"
+            else:
+                lam_lim = 250.0 if ("пояс" in grp.lower() or "опор" in grp.lower()) else 350.0
+                ref_tab = "табл. 33"
+            k_lam = lam_max_fact / lam_lim if lam_lim > 0 else 0.0
+            calc_lam = f"max({lam_x:.1f}; {lam_y:.1f}) / {lam_lim:.1f} ({ref_tab}) = {k_lam:.3f}"
+
+            # 6. Оценка местной устойчивости стенки при сжатии (п. 7.3.1–7.3.6 СП 16.13330)
+            if N_kn < -0.05 and h_mm > 0 and b_mm > 0:
+                # Оценка толщины стенки t по площади замкнутого/прокатного профиля
+                perim_mm = 2.0 * (b_mm + h_mm)
+                t_est = max(2.0, (A_cm2 * 100.0) / perim_mm)
+                h_ef_w = max(10.0, h_mm - 3.0 * t_est)
+                lam_w = (h_ef_w / t_est) * math.sqrt(Ry_cur / 206000.0)
+                lam_uw = 1.3 + 0.15 * (lam_max_fact * math.sqrt(Ry_cur / 206000.0)) ** 2
+                lam_uw = min(2.3, max(1.3, lam_uw))
+                k_loc = lam_w / lam_uw
+                calc_loc = f"λ̄w={lam_w:.2f} / λ̄uw={lam_uw:.2f} = {k_loc:.3f}"
+            else:
+                k_loc = 0.0
+                calc_loc = "Растяжение (не треб.)"
+
+            k_max_all = max(k_str_y, k_str_u, k_stab_x, k_stab_y, k_lam, k_loc)
+            verdict = "✅ Проходит" if k_max_all <= 1.0 else "❌ Не проходит (> 1.0)"
+
+            detailed_rows.append({
+                "№ ст.": st_num,
+                "Группа (табл. 31 СП 16)": grp,
+                "Профиль": prof,
+                "Усилие N, кН": round(N_kn, 2),
+                "Напряжение σ, МПа": round(sig_net, 1),
+                "Расчёт прочности (п. 7.1.1, ф. (5) СП 16)": calc_str_y,
+                "K_исп прочн. (п. 7.1.1)": round(k_str_y, 3),
+                "Расчёт по Ru (п. 7.1.2, ф. (6) СП 16)": calc_str_u,
+                "K_исп по Ru (п. 7.1.2)": round(k_str_u, 3),
+                "Устойчивость в пл. X (п. 7.1.3, ф. (7), табл. 31а)": calc_stab_x,
+                "K_исп уст. X (п. 7.1.3)": round(k_stab_x, 3),
+                "Устойчивость из пл. Y (п. 7.1.3, ф. (7), табл. 31б)": calc_stab_y,
+                "K_исп уст. Y (п. 7.1.3)": round(k_stab_y, 3),
+                "Гибкость λx / λy": f"{lam_x:.1f} / {lam_y:.1f}",
+                "Пред. гибкость λ_пред (п. 10.4.1, табл. 32–33)": round(lam_lim, 1),
+                "Расчёт гибкости (п. 10.4.1 СП 16)": calc_lam,
+                "K_исп гибк. (п. 10.4.1)": round(k_lam, 3),
+                "Местная уст. стенки (п. 7.3.1–7.3.6 СП 16)": calc_loc,
+                "K_исп мест. уст. (п. 7.3)": round(k_loc, 3),
+                "Определяющий K_исп": round(k_max_all, 3),
+                "Заключение по СП 16.13330": verdict,
+            })
+
+        det_df = pd.DataFrame(detailed_rows)
+        st.dataframe(det_df, use_container_width=True, hide_index=True)
+
+        st.subheader("Перемещения узлов (2 ГПС, раздел 15 СП 20.13330) и опорные реакции")
+        st.dataframe(nodes_res, use_container_width=True, hide_index=True)
 
         buf = io.BytesIO()
         with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-            disp_elems.to_excel(writer, sheet_name="Стержни_1ГПС", index=False)
+            det_df.to_excel(writer, sheet_name="Проверки_СП16_Подробно", index=False)
             nodes_res.to_excel(writer, sheet_name="Узлы_и_Реакции_2ГПС", index=False)
             st.session_state["nodes_df"].to_excel(writer, sheet_name="Узлы", index=False)
             st.session_state["elements_df"].to_excel(writer, sheet_name="Стержни", index=False)
             st.session_state["loads_df"].to_excel(writer, sheet_name="Нагрузки", index=False)
         st.download_button(
-            label="📥 Скачать полный отчет в Excel (.xlsx)",
+            label="📥 Скачать полную ведомость проверок СП 16.13330 в Excel (.xlsx)",
             data=buf.getvalue(),
-            file_name="Отчет_расчета_фермы_МКЭ.xlsx",
+            file_name="Ведомость_проверок_СП16_ферма.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
+
 
 except Exception as err:
     st.error(f"Ошибка расчета: {err}")
