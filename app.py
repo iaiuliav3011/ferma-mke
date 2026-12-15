@@ -465,29 +465,30 @@ try:
     ))
 
     # Обозначение опор
-        for _, n_in in nodes_df.iterrows():
-            ox, oz = float(n_in["X, м"]), float(n_in["Z, м"])
-            if bool(n_in.get("Опора X", False)) and bool(n_in.get("Опора Z", False)):
-                fig2d_scheme.add_trace(go.Scatter(
-                    x=[ox], y=[oz - 0.14], mode="markers",
-                    marker=dict(symbol="triangle-up", size=14, color="crimson"),
-                    hoverinfo="skip", showlegend=False
-                ))
-            elif bool(n_in.get("Опора Z", False)):
-                fig2d_scheme.add_trace(go.Scatter(
-                    x=[ox], y=[oz - 0.14], mode="markers",
-                    marker=dict(symbol="triangle-up", size=14, color="darkorange"),
-                    hoverinfo="skip", showlegend=False
-                ))
+    for _, n_in in nodes_df.iterrows():
+        ox, oz = float(n_in["X, м"]), float(n_in["Z, м"])
+        if bool(n_in.get("Опора X", False)) and bool(n_in.get("Опора Z", False)):
+            fig2d_scheme.add_trace(go.Scatter(
+                x=[ox], y=[oz - 0.14], mode="markers",
+                marker=dict(symbol="triangle-up", size=14, color="crimson"),
+                hoverinfo="skip", showlegend=False
+            ))
+        elif bool(n_in.get("Опора Z", False)):
+            fig2d_scheme.add_trace(go.Scatter(
+                x=[ox], y=[oz - 0.14], mode="markers",
+                marker=dict(symbol="triangle-up", size=14, color="darkorange"),
+                hoverinfo="skip", showlegend=False
+            ))
 
-        fig2d_scheme.update_layout(xaxis=dict(title="X, м", showgrid=True, zeroline=False), yaxis=dict(title="Z, м", showgrid=True, zeroline=False, scaleanchor="x", scaleratio=1), height=460, margin=dict(l=20, r=20, t=20, b=20), plot_bgcolor="white")
-        st.plotly_chart(fig2d_scheme, use_container_width=True, key="flat_scheme_tab2")
-        st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), ⚪ Серый — нулевой стержень. Формат подписи: **№ стержня (N, кН)**.")
+    fig2d_scheme.update_layout(xaxis=dict(title="X, м", showgrid=True, zeroline=False), yaxis=dict(title="Z, м", showgrid=True, zeroline=False, scaleanchor="x", scaleratio=1), height=460, margin=dict(l=20, r=20, t=20, b=20), plot_bgcolor="white")
+    st.plotly_chart(fig2d_scheme, use_container_width=True, key="flat_scheme_tab2")
+    st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), ⚪ Серый — нулевой стержень. Формат подписи: **№ стержня (N, кН)**.")
 
-    with tab3:
-        idx_a, idx_b = 0, 2
-        lbl_a, lbl_b = "X, м", "Z, м"
-        fig2d, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, figsize=(11, 16))
+with tab3:
+    idx_a, idx_b = 0, 2
+    lbl_a, lbl_b = "X, м", "Z, м"
+    fig2d, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, figsize=(11, 16))
+
 
     
         # 1 и 2. Эпюры усилий N и напряжений σ
