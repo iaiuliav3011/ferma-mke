@@ -430,17 +430,18 @@ try:
                 y=[p1[2], p2[2]],
                 mode="lines",
                 line=dict(color=color, width=3.5),
-                name=f"Ст.{st_num}: N = {N_val:.2f} кН",
+                name=f"Стержень {st_num}: N = {N_val:.2f} кН",
                 hoverinfo="name",
                 showlegend=False
             ))
 
+            # На схеме оставляем только номер стержня (без значения усилия)
             t_pos = 0.32 if row.get("Группа") == "Раскос" else 0.50
             tx = p1[0] + t_pos * (p2[0] - p1[0])
             tz = p1[2] + t_pos * (p2[2] - p1[2])
             fig2d_scheme.add_annotation(
                 x=tx, y=tz,
-                text=f"<b>{st_num}</b> ({N_val:.1f})",
+                text=f"<b>{st_num}</b>",
                 showarrow=False,
                 font=dict(size=10, color=color),
                 bgcolor="rgba(255, 255, 255, 0.85)",
@@ -483,7 +484,21 @@ try:
             plot_bgcolor="white"
         )
         st.plotly_chart(fig2d_scheme, use_container_width=True, key="flat_scheme_only_tab2")
-        st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), ⚪ Серый — нулевой стержень. Формат подписи: **№ стержня (N, кН)**.")
+        st.caption("🔵 Синий — растяжение, 🔴 Красный — сжатие, ⚪ Серый — нулевой стержень. Цифрами показаны номера узлов (чёрным) и стержней (цветные).")
+
+        # Таблица усилий по стержням прямо под схемой
+        st.subheader("Усилия в стержнях фермы")
+        forces_table = pd.DataFrame({
+            "№ стержня": elems_res["Стержень"].astype(int),
+            "Узел 1": elems_res["Узел 1"].astype(int),
+            "Узел 2": elems_res["Узел 2"].astype(int),
+            "Группа": elems_res["Группа"],
+            "Характер работы": elems_res["Усилие N, кН"].apply(
+                lambda n: "🔵 Растяжение" if n > 0.05 else ("🔴 Сжатие" if n < -0.05 else "⚪ Нулевой")
+            ),
+            "Усилие N, кН": elems_res["Усилие N, кН"].round(2),
+        })
+        st.dataframe(forces_table, use_container_width=True, hide_index=True)
 
     with tab3:
         idx_a, idx_b = 0, 2
