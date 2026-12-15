@@ -672,7 +672,7 @@ try:
                 calc_stab_x = "Растяжение (не треб.)"
                 calc_stab_y = "Растяжение (не треб.)"
 
-            # 5. Предельная гибкость (п. 10.4.1, табл. 32 и табл. 33 СП 16.13330)
+                        # 5. Предельная гибкость раздельно в плоскостях XOY и XOZ (п. 10.4.1, табл. 32 и 33 СП 16.13330)
             alpha_k = max(0.5, min(1.0, max(k_str_y, k_stab_x, k_stab_y)))
             if N_kn < -0.05:
                 lam_lim = (180.0 - 60.0 * alpha_k) if ("пояс" in grp.lower() or "опор" in grp.lower()) else (210.0 - 60.0 * alpha_k)
@@ -680,14 +680,14 @@ try:
             else:
                 lam_lim = 250.0 if ("пояс" in grp.lower() or "опор" in grp.lower()) else 350.0
                 ref_tab = "табл. 33"
-            k_lam = lam_max_fact / lam_lim if lam_lim > 0 else 0.0
-            calc_lam = f"max({lam_x:.1f}; {lam_y:.1f}) / {lam_lim:.1f} ({ref_tab}) = {k_lam:.3f}"
+            k_lam_x = lam_x / lam_lim if lam_lim > 0 else 0.0
+            k_lam_y = lam_y / lam_lim if lam_lim > 0 else 0.0
+            calc_lam_x = f"λx={lam_x:.1f} / {lam_lim:.1f} ({ref_tab}) = {k_lam_x:.3f}"
+            calc_lam_y = f"λy={lam_y:.1f} / {lam_lim:.1f} ({ref_tab}) = {k_lam_y:.3f}"
 
-            # 6. Местная устойчивость стенки и полки по реальным размерам B x H x t (пп. 7.3.2, 7.3.8, 7.3.11 СП 16)
+            # 6. Местная устойчивость стенки и полки (пп. 7.3.2, 7.3.8, 7.3.11, 8.5.1–8.5.8, 8.5.18, 9.4.2, 9.4.3, 9.4.7, 9.4.9)
             if N_kn < -0.05:
                 import re
-                dims_match = re.findall(r"\d+(?:[.,]\d+)?", prof.replace("х", "x").replace("×", "x"))
-                # Берём тройку чисел формата H x B x t из обозначения сечения
                 triplet = re.search(r"(\d+(?:[.,]\d+)?)\s*[xXхХ×]\s*(\d+(?:[.,]\d+)?)\s*[xXхХ×]\s*(\d+(?:[.,]\d+)?)", prof)
                 if triplet:
                     h_real = float(triplet.group(1).replace(",", "."))
@@ -698,52 +698,79 @@ try:
                     b_real = b_mm if b_mm > 0 else 100.0
                     t_real = max(2.0, (A_cm2 * 100.0) / max(1.0, 2.0 * (b_real + h_real)))
 
-                h_ef_w = max(1.0, h_real - 3.0 * t_real)
-                b_ef_f = max(1.0, b_real - 3.0 * t_real)
-                sqrt_ry_e = math.sqrt(Ry_cur / 206000.0)
-                lam_bar_col = max(0.8, min(4.0, lam_max_fact * sqrt_ry_e))
+                if t_real <= 6.0:
+                    r_bend = 2.0 * t_real
+                elif t_real <= 10.0:
+                    r_bend = 2.5 * t_real
+                else:
+                    r_bend = 3.0 * t_real
 
-                # Предельная условная гибкость для замкнутых коробчатых сечений (пп. 7.3.2, 7.3.8, 7.3.11 СП 16)
-                lam_uw = 1.3 + 0.15 * (lam_bar_col ** 2) if lam_bar_col <= 2.0 else min(2.3, 1.2 + 0.35 * lam_bar_col)
+                h_ef_w = max(1.0, h_real - 2.0 * r_bend)
+                b_ef_f = max(1.0, b_real - 2.0 * r_bend)
+                sqrt_ry_e = math.sqrt(Ry_cur / 206000.0)
+                lam_bar_col = max(lam_x, lam_y) * sqrt_ry_e
+
+                if lam_bar_col <= 0.8:
+                    lam_uw = 1.0 + 0.20 * lam_bar_col
+                elif lam_bar_col <= 4.0:
+                    lam_uw = 1.2 + 0.35 * lam_bar_col
+                else:
+                    lam_uw = 2.6
                 lam_uf = lam_uw
 
                 lam_w = (h_ef_w / t_real) * sqrt_ry_e
                 lam_f = (b_ef_f / t_real) * sqrt_ry_e
                 k_loc_w = lam_w / lam_uw
                 k_loc_f = lam_f / lam_uf
-                k_loc = max(k_loc_w, k_loc_f)
-                calc_loc = f"t={t_real:g} мм; стенка λ̄w={lam_w:.2f}/{lam_uw:.2f} ({k_loc_w:.2f}); полка λ̄f={lam_f:.2f}/{lam_uf:.2f} ({k_loc_f:.2f})"
+                calc_loc_w = f"λ̄w={lam_w:.2f} / λ̄uw={lam_uw:.2f} = {k_loc_w:.3f}"
+                calc_loc_f = f"λ̄f={lam_f:.2f} / λ̄uf={lam_uf:.2f} = {k_loc_f:.3f}"
             else:
-                k_loc = 0.0
-                calc_loc = "Растяжение (не треб.)"
+                k_loc_w = 0.0
+                k_loc_f = 0.0
+                calc_loc_w = "Растяжение (не треб.)"
+                calc_loc_f = "Растяжение (не треб.)"
 
+            # 7. Совместное действие N и изгибающих моментов без учета пластики (п. 9.1.1; в шарнирной ферме Mx = My = 0)
+            Mx_knm = float(row.get("Момент Mx, кН·м", 0.0))
+            My_knm = float(row.get("Момент My, кН·м", 0.0))
+            Wx_cm3 = max(1e-3, (A_cm2 * max(1.0, h_mm / 10.0)) / 3.0)
+            Wy_cm3 = max(1e-3, (A_cm2 * max(1.0, b_mm / 10.0)) / 3.0)
+            k_nm_x = (abs(Mx_knm) * 1e3) / (Wx_cm3 * Ry_cur * gc_cur)
+            k_nm_y = (abs(My_knm) * 1e3) / (Wy_cm3 * Ry_cur * gc_cur)
+            k_nm = k_str_y + k_nm_x + k_nm_y
+            calc_nm = f"{k_str_y:.3f} + {k_nm_x:.3f} + {k_nm_y:.3f} (Mx={Mx_knm:.2f}, My={My_knm:.2f}) = {k_nm:.3f}"
 
-            k_max_all = max(k_str_y, k_str_u, k_stab_x, k_stab_y, k_lam, k_loc)
+            k_max_all = max(k_nm, k_str_y, k_str_u, k_stab_x, k_stab_y, k_lam_x, k_lam_y, k_loc_w, k_loc_f)
             verdict = "✅ Проходит" if k_max_all <= 1.0 else "❌ Не проходит (> 1.0)"
 
             detailed_rows.append({
                 "№ ст.": st_num,
-                "Группа (табл. 31 СП 16)": grp,
+                "Группа": grp,
                 "Профиль": prof,
                 "Усилие N, кН": round(N_kn, 2),
                 "Напряжение σ, МПа": round(sig_net, 1),
-                "Расчёт прочности (п. 7.1.1, ф. (5) СП 16)": calc_str_y,
-                "K_исп прочн. (п. 7.1.1)": round(k_str_y, 3),
-                "Расчёт по Ru (п. 7.1.2, ф. (6) СП 16)": calc_str_u,
-                "K_исп по Ru (п. 7.1.2)": round(k_str_u, 3),
-                "Устойчивость в пл. X (п. 7.1.3, ф. (7), табл. 31а)": calc_stab_x,
-                "K_исп уст. X (п. 7.1.3)": round(k_stab_x, 3),
-                "Устойчивость из пл. Y (п. 7.1.3, ф. (7), табл. 31б)": calc_stab_y,
-                "K_исп уст. Y (п. 7.1.3)": round(k_stab_y, 3),
-                "Гибкость λx / λy": f"{lam_x:.1f} / {lam_y:.1f}",
-                "Пред. гибкость λ_пред (п. 10.4.1, табл. 32–33)": round(lam_lim, 1),
-                "Расчёт гибкости (п. 10.4.1 СП 16)": calc_lam,
-                "K_исп гибк. (п. 10.4.1)": round(k_lam, 3),
-                "Местная уст. стенки (п. 7.3.1–7.3.6 СП 16)": calc_loc,
-                "K_исп мест. уст. (п. 7.3)": round(k_loc, 3),
+                "Прочность при совместном действии N и M без учета пластики (п. 9.1.1)": calc_nm,
+                "K_исп (п. 9.1.1)": round(k_nm, 3),
+                "Устойчивость при сжатии в плоскости XOY (XOU) (пп. 7.1.3, 7.2.2)": calc_stab_x,
+                "K_исп XOY (пп. 7.1.3, 7.2.2)": round(k_stab_x, 3),
+                "Устойчивость при сжатии в плоскости XOZ (XOV) (пп. 7.1.3, 7.2.2)": calc_stab_y,
+                "K_исп XOZ (пп. 7.1.3, 7.2.2)": round(k_stab_y, 3),
+                "Прочность при центральном сжатии/растяжении (п. 7.1.1)": calc_str_y,
+                "K_исп (п. 7.1.1)": round(k_str_y, 3),
+                "Прочность по временному сопротивлению Ru (п. 7.1.2)": calc_str_u,
+                "K_исп (п. 7.1.2)": round(k_str_u, 3),
+                "Предельная гибкость в плоскости XOY (п. 10.4.1)": calc_lam_x,
+                "K_исп гибк. XOY (п. 10.4.1)": round(k_lam_x, 3),
+                "Предельная гибкость в плоскости XOZ (п. 10.4.1)": calc_lam_y,
+                "K_исп гибк. XOZ (п. 10.4.1)": round(k_lam_y, 3),
+                "Предельная гибкость стенки из условия местной устойчивости (пп. 7.3.2, 7.3.11, 8.5.1–8.5.8, 9.4.2, 9.4.3, 9.4.9)": calc_loc_w,
+                "K_исп стенка (пп. 7.3.2, 7.3.11, 8.5.1–8.5.8, 9.4.2, 9.4.3, 9.4.9)": round(k_loc_w, 3),
+                "Предельная гибкость свеса полки (поясного листа) из условия местной устойчивости (пп. 7.3.8, 7.3.11, 8.5.18, 9.4.7, 9.4.9)": calc_loc_f,
+                "K_исп полка (пп. 7.3.8, 7.3.11, 8.5.18, 9.4.7, 9.4.9)": round(k_loc_f, 3),
                 "Определяющий K_исп": round(k_max_all, 3),
-                "Заключение по СП 16.13330": verdict,
+                "Заключение по СП 16.13330.2017 (изм. №1, 2)": verdict,
             })
+
 
         det_df = pd.DataFrame(detailed_rows)
         st.dataframe(det_df, use_container_width=True, hide_index=True)
