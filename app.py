@@ -492,7 +492,7 @@ try:
 
 
 
-        with tab3:
+    with tab3:
         idx_a, idx_b = 0, 2
         lbl_a, lbl_b = "X, м", "Z, м"
         fig2d, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, figsize=(11, 16))
