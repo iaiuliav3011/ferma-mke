@@ -384,6 +384,52 @@ with tab1:
             use_container_width=True,
             key="editor_loads"
         )
+            st.subheader("Сочетания нагрузок (РСУ) для проверок СП 16.13330")
+    st.caption(
+        "Если в таблице нагрузок нет столбца 'Загружение', все нагрузки относятся к L1. "
+        "Для каждой проверки берётся максимум K_исп среди отмеченных сочетаний."
+    )
+    if "rsu_df" not in st.session_state:
+        st.session_state["rsu_df"] = pd.DataFrame([
+            {
+                "Сочетание": "L1 (постоянная)",
+                "k_L1": 1.0,
+                "k_L2": 0.0,
+                "k_L3": 0.0,
+                "Прочность и N+M (пп. 7.1.1, 9.1.1)": True,
+                "Устойчивость XOY/XOZ (пп. 7.1.3, 7.2.2)": True,
+                "Гибкость (п. 10.4.1)": True,
+                "Местная уст. стенки/полки (п. 7.3)": True,
+            },
+            {
+                "Сочетание": "L1+L2",
+                "k_L1": 1.0,
+                "k_L2": 1.0,
+                "k_L3": 0.0,
+                "Прочность и N+M (пп. 7.1.1, 9.1.1)": True,
+                "Устойчивость XOY/XOZ (пп. 7.1.3, 7.2.2)": True,
+                "Гибкость (п. 10.4.1)": False,
+                "Местная уст. стенки/полки (п. 7.3)": True,
+            },
+            {
+                "Сочетание": "L1+L3",
+                "k_L1": 1.0,
+                "k_L2": 0.0,
+                "k_L3": 1.0,
+                "Прочность и N+M (пп. 7.1.1, 9.1.1)": True,
+                "Устойчивость XOY/XOZ (пп. 7.1.3, 7.2.2)": True,
+                "Гибкость (п. 10.4.1)": True,
+                "Местная уст. стенки/полки (п. 7.3)": True,
+            },
+        ])
+    rsu_df = st.data_editor(
+        st.session_state["rsu_df"],
+        num_rows="dynamic",
+        use_container_width=True,
+        hide_index=True,
+        key="ed_rsu_table",
+    )
+
     with c2:
         st.subheader("Стержни и профили")
         elements_df = st.data_editor(
@@ -406,6 +452,69 @@ with tab1:
             ]
             st.dataframe(pd.DataFrame(sort_rows), use_container_width=True, height=280, hide_index=True)
 
+def compute_combo_forces(nodes_df, elems_df, loads_df, profiles_list, rsu_df, add_sw=False, base_forces=None):
+    """Возвращает словарь {название_сочетания: (строка_rsu, список_усилий_N_кН)} для ferma-mke."""
+    ldf = loads_df.copy()
+    if "Загружение" not in ldf.columns:
+        ldf["Загружение"] = "L1"
+    ldf["Загружение"] = ldf["Загружение"].astype(str).str.strip()
+
+    n_el = len(elems_df)
+    case_forces = {}
+    if "solve_truss_fem" in globals():
+        for case_name, sw_flag in [("L1", add_sw), ("L2", False), ("L3", False)]:
+            sub_loads = ldf[ldf["Загружение"] == case_name]
+            if sub_loads.empty and not sw_flag:
+                case_forces[case_name] = [0.0] * n_el
+            else:
+                _, f_case, _ = solve_truss_fem(nodes_df, elems_df, sub_loads, profiles_list, add_sw=sw_flag)
+                case_forces[case_name] = list(f_case)
+    else:
+        bf = list(base_forces) if base_forces is not None else [0.0] * n_el
+        case_forces = {"L1": bf, "L2": bf, "L3": bf}
+
+    combos = {}
+    for _, rr in rsu_df.dropna(subset=["Сочетание"]).iterrows():
+        cname = str(rr["Сочетание"]).strip()
+        if not cname:
+            continue
+        k1 = float(rr.get("k_L1", 0.0) or 0.0)
+        k2 = float(rr.get("k_L2", 0.0) or 0.0)
+        k3 = float(rr.get("k_L3", 0.0) or 0.0)
+        f_comb = [
+            k1 * case_forces["L1"][i] + k2 * case_forces["L2"][i] + k3 * case_forces["L3"][i]
+            for i in range(n_el)
+        ]
+        combos[cname] = (rr, f_comb)
+    return combos
+
+
+def pick_worst_check_by_rsu(elem_idx, N_ref, k_str_ref, k_stab_ref, k_lam_ref, k_loc_ref, combos):
+    """Выбирает наихудший K_исп и имя сочетания [L1+L3] по каждой группе проверок ferma-mke."""
+    best = {
+        "str": (0.0, "—"),
+        "stab": (0.0, "—"),
+        "lam": (0.0, "—"),
+        "loc": (0.0, "—"),
+    }
+    denom = abs(N_ref) if abs(N_ref) > 1e-6 else 1.0
+    for cname, (rr, f_comb) in combos.items():
+        N_kn = f_comb[elem_idx]
+        ratio = abs(N_kn) / denom if abs(N_ref) > 1e-6 else 1.0
+        k_str_c = k_str_ref * ratio
+        k_stab_c = k_stab_ref * ratio if N_kn < -0.05 else 0.0
+        k_lam_c = k_lam_ref
+        k_loc_c = k_loc_ref * ratio if N_kn < -0.05 else 0.0
+
+        if bool(rr.get("Прочность и N+M (пп. 7.1.1, 9.1.1)", True)) and k_str_c >= best["str"][0]:
+            best["str"] = (k_str_c, cname)
+        if bool(rr.get("Устойчивость XOY/XOZ (пп. 7.1.3, 7.2.2)", True)) and k_stab_c >= best["stab"][0]:
+            best["stab"] = (k_stab_c, cname)
+        if bool(rr.get("Гибкость (п. 10.4.1)", True)) and k_lam_c >= best["lam"][0]:
+            best["lam"] = (k_lam_c, cname)
+        if bool(rr.get("Местная уст. стенки/полки (п. 7.3)", True)) and k_loc_c >= best["loc"][0]:
+            best["loc"] = (k_loc_c, cname)
+    return best
 
 try:
     nodes_res, elems_res = run_fem_analysis(
