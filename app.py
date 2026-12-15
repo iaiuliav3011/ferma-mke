@@ -378,12 +378,24 @@ with tab1:
             key="editor_nodes"
         )
         st.subheader("Узловые нагрузки (кН)")
+        _base_loads = st.session_state["loads_df"].copy()
+        if "Загружение" not in _base_loads.columns:
+            _base_loads["Загружение"] = "L1"
         loads_df = st.data_editor(
-            st.session_state["loads_df"],
+            _base_loads,
             num_rows="dynamic",
             use_container_width=True,
-            key="editor_loads"
+            key="ed_loads",
+            column_config={
+                "Загружение": st.column_config.SelectboxColumn(
+                    "Загружение",
+                    options=["L1", "L2", "L3"],
+                    default="L1",
+                    required=True,
+                ),
+            },
         )
+
     st.subheader("Сочетания нагрузок (РСУ) для проверок СП 16.13330")
     st.caption(
         "Если в таблице нагрузок нет столбца 'Загружение', все нагрузки относятся к L1. "
@@ -719,6 +731,16 @@ try:
             return min(1.0, max(0.05, 0.5 * (dlt - math.sqrt(max(0.0, dlt ** 2 - 39.48 * lb ** 2))) / (lb ** 2)))
 
         detailed_rows = []
+        _prof_list = elems_res["Профиль"].astype(str).tolist() if "Профиль" in elems_res.columns else []
+        combos_rsu = compute_combo_forces(
+            nodes_df,
+            st.session_state["elements_df"],
+            loads_df,
+            _prof_list,
+            rsu_df,
+            add_sw=bool(locals().get("add_sw", False)),
+            base_forces=elems_res["Усилие N, кН"].tolist(),
+        )
         for idx, row in elems_res.iterrows():
             st_num = int(row["Стержень"])
             grp = str(row.get("Группа", "Раскос"))
@@ -858,7 +880,15 @@ try:
 
             k_max_all = max(k_nm, k_str_y, k_str_u, k_stab_x, k_stab_y, k_lam, k_lam_x, k_lam_y, k_loc, k_loc_w, k_loc_f)
             verdict = "✅ Проходит" if k_max_all <= 1.0 else "❌ Не проходит (> 1.0)"
-
+            worst_rsu = pick_worst_check_by_rsu(
+                idx,
+                N_kn,
+                k_str_y,
+                max(k_stab_x, k_stab_y),
+                max(k_lam_x, k_lam_y),
+                max(k_loc_w, k_loc_f),
+                combos_rsu,
+            )
             detailed_rows.append({
                 "№ ст.": st_num,
                 "Группа (табл. 31 СП 16)": grp,
@@ -894,9 +924,12 @@ try:
                 "Предельная гибкость свеса полки (поясного листа) из условия местной устойчивости (пп. 7.3.8, 7.3.11, 8.5.18, 9.4.7, 9.4.9)": calc_loc_f,
                 "K_исп полка (пп. 7.3.8, 7.3.11, 8.5.18, 9.4.7, 9.4.9)": round(k_loc_f, 3),
                 "Определяющий K_исп": round(k_max_all, 3),
+                "РСУ Прочность и N+M": f"{worst_rsu['str'][0]:.3f} [{worst_rsu['str'][1]}]",
+                "РСУ Устойчивость XOY/XOZ": f"{worst_rsu['stab'][0]:.3f} [{worst_rsu['stab'][1]}]",
+                "РСУ Гибкость": f"{worst_rsu['lam'][0]:.3f} [{worst_rsu['lam'][1]}]",
+                "РСУ Местная уст. стенки/полки": f"{worst_rsu['loc'][0]:.3f} [{worst_rsu['loc'][1]}]",
                 "Заключение по СП 16.13330.2017 (изм. №1, 2)": verdict,
             })
-
 
         det_df = pd.DataFrame(detailed_rows)
         st.dataframe(det_df, use_container_width=True, hide_index=True)
