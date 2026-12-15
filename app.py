@@ -415,83 +415,81 @@ try:
 
         steel_grade, gamma_c, add_self_weight, span_m, defl_ratio
     )
+        with tab2:
+        st.subheader("Плоская расчётная схема конструкции (X–Z)")
+        fig2d_scheme = go.Figure()
 
-    with tab2:
-            st.subheader("Плоская расчётная схема конструкции (X–Z)")
-    fig2d_scheme = go.Figure()
+        for _, row in elems_res.iterrows():
+            p1, p2 = row["_p1"], row["_p2"]
+            N_val = row["Усилие N, кН"]
+            st_num = int(row["Стержень"])
+            color = "royalblue" if N_val > 0.05 else ("crimson" if N_val < -0.05 else "gray")
 
-    for _, row in elems_res.iterrows():
-        p1, p2 = row["_p1"], row["_p2"]
-        N_val = row["Усилие N, кН"]
-        st_num = int(row["Стержень"])
-        color = "royalblue" if N_val > 0.05 else ("crimson" if N_val < -0.05 else "gray")
+            fig2d_scheme.add_trace(go.Scatter(
+                x=[p1[0], p2[0]],
+                y=[p1[2], p2[2]],
+                mode="lines",
+                line=dict(color=color, width=3.5),
+                name=f"Ст.{st_num}: N = {N_val:.2f} кН",
+                hoverinfo="name",
+                showlegend=False
+            ))
 
-        # Линия стержня с цветом по знаку усилия и всплывающей подсказкой
+            t_pos = 0.32 if row.get("Группа") == "Раскос" else 0.50
+            tx = p1[0] + t_pos * (p2[0] - p1[0])
+            tz = p1[2] + t_pos * (p2[2] - p1[2])
+            fig2d_scheme.add_annotation(
+                x=tx, y=tz,
+                text=f"<b>{st_num}</b> ({N_val:.1f})",
+                showarrow=False,
+                font=dict(size=10, color=color),
+                bgcolor="rgba(255, 255, 255, 0.85)",
+                borderpad=1.5
+            )
+
         fig2d_scheme.add_trace(go.Scatter(
-            x=[p1[0], p2[0]],
-            y=[p1[2], p2[2]],
-            mode="lines",
-            line=dict(color=color, width=3.5),
-            name=f"Ст.{st_num}: N = {N_val:.2f} кН",
-            hoverinfo="name",
+            x=nodes_res["X, м"],
+            y=nodes_res["Z, м"],
+            mode="markers+text",
+            text=nodes_res["Узел"].astype(int).astype(str),
+            textposition="top center",
+            textfont=dict(size=11, color="black"),
+            marker=dict(size=7, color="black"),
+            name="Узлы",
+            hoverinfo="text",
             showlegend=False
         ))
 
-        # Подпись номера стержня и значения усилия N рядом со стержнем (со сдвигом на раскосах)
-        t_pos = 0.32 if row.get("Группа") == "Раскос" else 0.50
-        tx = p1[0] + t_pos * (p2[0] - p1[0])
-        tz = p1[2] + t_pos * (p2[2] - p1[2])
-        fig2d_scheme.add_annotation(
-            x=tx, y=tz,
-            text=f"<b>{st_num}</b> ({N_val:.1f})",
-            showarrow=False,
-            font=dict(size=10, color=color),
-            bgcolor="rgba(255, 255, 255, 0.85)",
-            borderpad=1.5
+        for _, n_in in nodes_df.iterrows():
+            ox, oz = float(n_in["X, м"]), float(n_in["Z, м"])
+            if bool(n_in.get("Опора X", False)) and bool(n_in.get("Опора Z", False)):
+                fig2d_scheme.add_trace(go.Scatter(
+                    x=[ox], y=[oz - 0.14], mode="markers",
+                    marker=dict(symbol="triangle-up", size=14, color="crimson"),
+                    hoverinfo="skip", showlegend=False
+                ))
+            elif bool(n_in.get("Опора Z", False)):
+                fig2d_scheme.add_trace(go.Scatter(
+                    x=[ox], y=[oz - 0.14], mode="markers",
+                    marker=dict(symbol="triangle-up", size=14, color="darkorange"),
+                    hoverinfo="skip", showlegend=False
+                ))
+
+        fig2d_scheme.update_layout(
+            xaxis=dict(title="X, м", showgrid=True, zeroline=False),
+            yaxis=dict(title="Z, м", showgrid=True, zeroline=False, scaleanchor="x", scaleratio=1),
+            height=460,
+            margin=dict(l=20, r=20, t=20, b=20),
+            plot_bgcolor="white"
         )
-
-    # Узлы и их номера
-    fig2d_scheme.add_trace(go.Scatter(
-        x=nodes_res["X, м"],
-        y=nodes_res["Z, м"],
-        mode="markers+text",
-        text=nodes_res["Узел"].astype(int).astype(str),
-        textposition="top center",
-        textfont=dict(size=11, color="black"),
-        marker=dict(size=7, color="black"),
-        name="Узлы",
-        hoverinfo="text",
-        showlegend=False
-    ))
-
-    # Обозначение опор
-    for _, n_in in nodes_df.iterrows():
-        ox, oz = float(n_in["X, м"]), float(n_in["Z, м"])
-        if bool(n_in.get("Опора X", False)) and bool(n_in.get("Опора Z", False)):
-            fig2d_scheme.add_trace(go.Scatter(
-                x=[ox], y=[oz - 0.14], mode="markers",
-                marker=dict(symbol="triangle-up", size=14, color="crimson"),
-                hoverinfo="skip", showlegend=False
-            ))
-        elif bool(n_in.get("Опора Z", False)):
-            fig2d_scheme.add_trace(go.Scatter(
-                x=[ox], y=[oz - 0.14], mode="markers",
-                marker=dict(symbol="triangle-up", size=14, color="darkorange"),
-                hoverinfo="skip", showlegend=False
-            ))
-
-    fig2d_scheme.update_layout(xaxis=dict(title="X, м", showgrid=True, zeroline=False), yaxis=dict(title="Z, м", showgrid=True, zeroline=False, scaleanchor="x", scaleratio=1), height=460, margin=dict(l=20, r=20, t=20, b=20), plot_bgcolor="white")
-    st.plotly_chart(fig2d_scheme, use_container_width=True, key="flat_scheme_tab2")
-    st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), ⚪ Серый — нулевой стержень. Формат подписи: **№ стержня (N, кН)**.")
+        st.plotly_chart(fig2d_scheme, use_container_width=True, key="flat_scheme_only_tab2")
+        st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), ⚪ Серый — нулевой стержень. Формат подписи: **№ стержня (N, кН)**.")
 
     with tab3:
         idx_a, idx_b = 0, 2
         lbl_a, lbl_b = "X, м", "Z, м"
         fig2d, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, figsize=(11, 16))
 
-
-    
-        # 1 и 2. Эпюры усилий N и напряжений σ
         for ax, col_name, title_txt in [
             (ax1, "Усилие N, кН", "Эпюра продольных усилий N, кН"),
             (ax2, "Напряжение σ, МПа", "Эпюра нормальных напряжений σ, МПа")
@@ -516,14 +514,13 @@ try:
                     ty = y1 + t_pos * dy + off_y * 0.6
                     ax.text(tx, ty, f"{val:.1f}", fontsize=8, ha="center", va="center",
                             bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.75))
-    
+
             ax.set_title(title_txt)
             ax.set_xlabel(lbl_a)
             ax.set_ylabel(lbl_b)
             ax.grid(True, linestyle=":", alpha=0.6)
             ax.axis("equal")
-    
-        # 3 и 4. Эпюры перемещений по оси X и по оси Z
+
         disp_cols = [c for c in nodes_res.columns if "мм" in str(c)]
         col_x, col_z = disp_cols[0], disp_cols[2]
 
@@ -559,11 +556,8 @@ try:
             ax_d.grid(True, linestyle=":", alpha=0.6)
             ax_d.axis("equal")
 
-    
         plt.tight_layout()
         st.pyplot(fig2d)
-
-
 
     with tab4:
         m1, m2, m3, m4 = st.columns(4)
@@ -579,7 +573,6 @@ try:
         st.subheader("Перемещения узлов (2 ГПС) и опорные реакции")
         st.dataframe(nodes_res, use_container_width=True)
 
-        # Экспорт отчета в Excel
         buf = io.BytesIO()
         with pd.ExcelWriter(buf, engine="openpyxl") as writer:
             disp_elems.to_excel(writer, sheet_name="Стержни_1ГПС", index=False)
@@ -597,3 +590,5 @@ try:
 except Exception as err:
     st.error(f"Ошибка расчета: {err}")
 
+
+    w
