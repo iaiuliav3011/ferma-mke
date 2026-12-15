@@ -529,38 +529,42 @@ try:
             ax.grid(True, linestyle=":", alpha=0.6)
             ax.axis("equal")
     
-        # 3 и 4. Эпюры перемещений по оси X (ux, мм) и по оси Z (uz, мм)
+        # 3 и 4. Эпюры перемещений по оси X и по оси Z
+        disp_cols = [c for c in nodes_res.columns if "мм" in str(c)]
+        col_x, col_z = disp_cols[0], disp_cols[2]
+
         for ax_d, disp_col, title_d in [
-            (ax3, "ux, мм", "Эпюра горизонтальных перемещений по оси X (ux), мм"),
-            (ax4, "uz, мм", "Эпюра вертикальных прогибов по оси Z (uz), мм"),
+            (ax3, col_x, f"Эпюра горизонтальных перемещений по оси X ({col_x})"),
+            (ax4, col_z, f"Эпюра вертикальных прогибов по оси Z ({col_z})"),
         ]:
-            max_d = max(1e-6, max(nodes_res["ux, мм"].abs().max(), nodes_res["uz, мм"].abs().max()))
+            max_d = max(1e-6, max(nodes_res[col_x].abs().max(), nodes_res[col_z].abs().max()))
             scale_d = 0.8 / (max_d / 1000.0)
-    
+
             for _, row in elems_res.iterrows():
                 n1_r = nodes_res[nodes_res["Узел"] == row["Узел 1"]].iloc[0]
                 n2_r = nodes_res[nodes_res["Узел"] == row["Узел 2"]].iloc[0]
                 x1, z1 = n1_r["X, м"], n1_r["Z, м"]
                 x2, z2 = n2_r["X, м"], n2_r["Z, м"]
                 ax_d.plot([x1, x2], [z1, z2], color="gray", linestyle="--", lw=1.0, alpha=0.6)
-                dx1, dz1 = (n1_r["ux, мм"] / 1000.0) * scale_d, (n1_r["uz, мм"] / 1000.0) * scale_d
-                dx2, dz2 = (n2_r["ux, мм"] / 1000.0) * scale_d, (n2_r["uz, мм"] / 1000.0) * scale_d
+                dx1, dz1 = (n1_r[col_x] / 1000.0) * scale_d, (n1_r[col_z] / 1000.0) * scale_d
+                dx2, dz2 = (n2_r[col_x] / 1000.0) * scale_d, (n2_r[col_z] / 1000.0) * scale_d
                 ax_d.plot([x1 + dx1, x2 + dx2], [z1 + dz1, z2 + dz2], color="darkorange", lw=2.2)
-    
+
             for _, nrow in nodes_res.iterrows():
                 nx0, nz0 = nrow["X, м"], nrow["Z, м"]
-                ddx, ddz = (nrow["ux, мм"] / 1000.0) * scale_d, (nrow["uz, мм"] / 1000.0) * scale_d
+                ddx, ddz = (nrow[col_x] / 1000.0) * scale_d, (nrow[col_z] / 1000.0) * scale_d
                 ax_d.plot(nx0 + ddx, nz0 + ddz, "o", color="darkorange", markersize=4)
                 val_disp = nrow[disp_col]
                 if abs(val_disp) > 0.05:
                     ax_d.text(nx0 + ddx, nz0 + ddz - 0.18, f"{val_disp:.2f}", fontsize=8, color="darkred", ha="center",
                               bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.75))
-    
+
             ax_d.set_title(f"{title_d} (масштаб ×{int(scale_d)})")
             ax_d.set_xlabel(lbl_a)
             ax_d.set_ylabel(lbl_b)
             ax_d.grid(True, linestyle=":", alpha=0.6)
             ax_d.axis("equal")
+
     
         plt.tight_layout()
         st.pyplot(fig2d)
