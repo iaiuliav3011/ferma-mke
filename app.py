@@ -480,15 +480,10 @@ try:
                 hoverinfo="skip", showlegend=False
             ))
 
-    fig2d_scheme.update_layout(
-        xaxis=dict(title="X, м", showgrid=True, zeroline=False),
-        yaxis=dict(title="Z, м", showgrid=True, zeroline=False, scaleanchor="x", scaleratio=1),
-        height=460,
-        margin=dict(l=20, r=20, t=20, b=20),
-        plot_bgcolor="white"
-        )
-        st.plotly_chart(fig2d_scheme, use_container_width=True)
-        st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), ⚪ Серый — нулевой стержень. Формат подписи: **№ стержня (N, кН)**.")
+    fig2d_scheme.update_layout(xaxis=dict(title="X, м", showgrid=True, zeroline=False), yaxis=dict(title="Z, м", showgrid=True, zeroline=False, scaleanchor="x", scaleratio=1), height=460, margin=dict(l=20, r=20, t=20, b=20), plot_bgcolor="white")
+    st.plotly_chart(fig2d_scheme, use_container_width=True)
+    st.caption("🔵 Синий — растяжение (+N), 🔴 Красный — сжатие (-N), ⚪ Серый — нулевой стержень. Формат подписи: **№ стержня (N, кН)**.")
+
 
 
     with tab3:
