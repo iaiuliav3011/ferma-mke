@@ -776,6 +776,7 @@ try:
             muy = (0.8 if grp in ("Раскос", "Стойка") else 1.0) * muy_mult
             lefx_cm = mux * L_m * 100.0
             lefy_cm = muy * L_m * 100.0
+            i_x = i_y = i_min
             lam_x = lefx_cm / i_x if i_x > 0 else 0.0
             lam_y = lefy_cm / i_y if i_y > 0 else 0.0
             lam_max_fact = max(lam_x, lam_y)
