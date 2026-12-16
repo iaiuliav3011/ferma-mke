@@ -782,6 +782,8 @@ try:
             lam_max_fact = max(lam_x, lam_y)
 
             # 1. Прочность по текучести (п. 7.1.1, ф. (5) СП 16.13330)
+            An_cm2 = A_cm2 * kn_net
+            sig_net = (abs(N_kn) * 10.0) / An_cm2 if An_cm2 > 0 else 0.0
             N_str_y = (An_cm2 * 1e-4) * (Ry_cur * 1e3) * gc_cur
             k_str_y = abs(N_kn) / N_str_y if N_str_y > 0 else 0.0
             calc_str_y = f"|N|/(An·Ry·γc) = {abs(N_kn):.1f}/{N_str_y:.1f} = {k_str_y:.3f}"
