@@ -750,26 +750,49 @@ try:
             sig_mpa = abs(float(row["Напряжение σ, МПа"]))
 
             # Извлекаем геометрические характеристики из сортамента
+            nums_p = []
             p_vals = SORTAMENT.get(prof, None)
+            if p_vals is None:
+                for _k, _v in SORTAMENT.items():
+                    if isinstance(_v, dict):
+                        for _sk, _sv in _v.items():
+                            if str(_sk) in prof or f"{_k}: {_sk}" == prof:
+                                p_vals = _sv
+                                break
+                    elif str(_k) == prof:
+                        p_vals = _v
+                    if p_vals is not None:
+                        break
             if isinstance(p_vals, (tuple, list)):
-                nums_p = []
                 for _x in p_vals:
                     try:
                         nums_p.append(float(_x))
                     except (ValueError, TypeError):
                         pass
-            else:
-                nums_p = []
 
+            import re as _re_g
+            _tr = _re_g.search(r"(\d+(?:[.,]\d+)?)\s*[xXхХ×]\s*(\d+(?:[.,]\d+)?)\s*[xXхХ×]\s*(\d+(?:[.,]\d+)?)", prof)
             if len(nums_p) >= 2 and nums_p[0] > 0 and nums_p[-1] > 0:
                 A_cm2 = nums_p[0]
                 i_min = nums_p[-1]
                 b_mm = nums_p[1] if len(nums_p) >= 3 else 100.0
                 h_mm = nums_p[2] if len(nums_p) >= 4 else b_mm
+            elif _tr:
+                h_mm = float(_tr.group(1).replace(",", "."))
+                b_mm = float(_tr.group(2).replace(",", "."))
+                _t_mm = float(_tr.group(3).replace(",", "."))
+                _b_in = max(0.0, b_mm - 2.0 * _t_mm)
+                _h_in = max(0.0, h_mm - 2.0 * _t_mm)
+                A_cm2 = (b_mm * h_mm - _b_in * _h_in) / 100.0
+                _ix_cm4 = (b_mm * (h_mm ** 3) - _b_in * (_h_in ** 3)) / 120000.0
+                _iy_cm4 = (h_mm * (b_mm ** 3) - _h_in * (_b_in ** 3)) / 120000.0
+                i_min = math.sqrt(min(_ix_cm4, _iy_cm4) / max(1e-6, A_cm2))
             else:
                 A_cm2 = round((abs(N_kn) * 10.0) / sig_mpa, 2) if sig_mpa > 1e-3 else 10.0
                 i_min = round(math.sqrt(A_cm2) * 0.65, 2)
                 b_mm, h_mm = 100.0, 100.0
+            i_x = i_y = i_min
+
 
             # Расчётные длины по табл. 31 СП 16.13330
             mux = 0.8 if grp in ("Раскос", "Стойка") else 1.0
