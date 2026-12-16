@@ -751,20 +751,25 @@ try:
 
             # Извлекаем геометрические характеристики из сортамента
             p_vals = SORTAMENT.get(prof, None)
-            if isinstance(p_vals, (tuple, list)) and len(p_vals) >= 4:
-                A_cm2 = float(p_vals[0])
-                b_mm = float(p_vals[1])
-                h_mm = float(p_vals[2])
-                i_min = float(p_vals[3])
-                i_x = float(p_vals[4]) if len(p_vals) >= 5 and float(p_vals[4]) > 0 else i_min
-                i_y = i_min
+            if isinstance(p_vals, (tuple, list)):
+                nums_p = []
+                for _x in p_vals:
+                    try:
+                        nums_p.append(float(_x))
+                    except (ValueError, TypeError):
+                        pass
+            else:
+                nums_p = []
+
+            if len(nums_p) >= 2 and nums_p[0] > 0 and nums_p[-1] > 0:
+                A_cm2 = nums_p[0]
+                i_min = nums_p[-1]
+                b_mm = nums_p[1] if len(nums_p) >= 3 else 100.0
+                h_mm = nums_p[2] if len(nums_p) >= 4 else b_mm
             else:
                 A_cm2 = round((abs(N_kn) * 10.0) / sig_mpa, 2) if sig_mpa > 1e-3 else 10.0
+                i_min = round(math.sqrt(A_cm2) * 0.65, 2)
                 b_mm, h_mm = 100.0, 100.0
-                i_x = i_y = round(math.sqrt(A_cm2) * 0.65, 2)
-
-            An_cm2 = A_cm2 * kn_net
-            sig_net = (abs(N_kn) * 10.0) / An_cm2 if An_cm2 > 0 else 0.0
 
             # Расчётные длины по табл. 31 СП 16.13330
             mux = 0.8 if grp in ("Раскос", "Стойка") else 1.0
@@ -816,8 +821,8 @@ try:
             calc_lam = f"max({lam_x:.1f}; {lam_y:.1f}) / {lam_lim:.1f} ({ref_tab}) = {k_lam:.3f}"
             k_lam_x = lam_x / lam_lim if lam_lim > 0 else 0.0
             k_lam_y = lam_y / lam_lim if lam_lim > 0 else 0.0
-            calc_lam_x = f"λx={lam_x:.1f} / {lam_lim:.1f} ({ref_tab}) = {k_lam_x:.3f}"
-            calc_lam_y = f"λy={lam_y:.1f} / {lam_lim:.1f} ({ref_tab}) = {k_lam_y:.3f}"
+            calc_lam_x = f"λx={lefx_cm:.0f}/{i_min:.2f}={lam_x:.1f} / {lam_lim:.1f} ({ref_tab}) = {k_lam_x:.3f}"
+            calc_lam_y = f"λy={lefy_cm:.0f}/{i_min:.2f}={lam_y:.1f} / {lam_lim:.1f} ({ref_tab}) = {k_lam_y:.3f}"
 
             # 6. Местная устойчивость стенки и полки (исходная п. 7.3.1–7.3.6 + раздельная по SCAD)
             if N_kn < -0.05:
