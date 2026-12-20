@@ -986,5 +986,3 @@ try:
 except Exception as err:
     st.error(f"Ошибка расчета: {err}")
 
-
-    w
